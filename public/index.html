@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rent Finder — Chiang Mai</title>
+  <title>Rent Finder — Chiang Mai & Da Nang</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -76,9 +76,9 @@
         <div class="flex items-center gap-2.5 min-w-0">
           <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0">RF</div>
           <span class="text-sm font-bold tracking-tight">Rent Finder</span>
-          <select id="citySelect" class="text-xs px-2 py-1 rounded-md surface-2 text-slate-100 cursor-pointer">
+          <select id="citySelect" onchange="setCity(this.value)" class="text-xs px-2 py-1 rounded-md surface-2 text-slate-100 cursor-pointer font-medium">
             <option value="chiang-mai" selected>Chiang Mai, TH</option>
-            <option value="bangkok" disabled>Bangkok (extensible)</option>
+            <option value="da-nang">Da Nang, VN</option>
           </select>
           <span id="syncStatus" class="hidden md:inline-flex items-center gap-1.5 text-xs text-slate-400 ml-1">
             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -96,8 +96,9 @@
 
           <!-- Currency Selector -->
           <select id="currencySelect" onchange="setCurrency(this.value)" class="text-xs px-2.5 py-1.5 rounded-lg surface-2 text-slate-100 font-medium cursor-pointer">
-            <option value="THB">THB (฿)</option>
             <option value="USD" selected>USD ($)</option>
+            <option value="THB">THB (฿)</option>
+            <option value="VND">VND (₫)</option>
             <option value="SGD">SGD (S$)</option>
             <option value="EUR">EUR (€)</option>
             <option value="GBP">GBP (£)</option>
@@ -165,7 +166,7 @@
             <label class="font-medium text-slate-400">Max Price (<span id="budgetUnit">/mo</span>)</label>
             <span id="budgetReadout" class="font-mono font-semibold tabular-nums">Any</span>
           </div>
-          <input id="budgetRange" type="range" min="5000" max="70000" step="1000" value="70000" oninput="setBudgetThb(this.value)" class="w-full accent-blue-500 cursor-pointer" />
+          <input id="budgetRange" type="range" min="150" max="2500" step="50" value="2500" oninput="setBudgetUsd(this.value)" class="w-full accent-blue-500 cursor-pointer" />
           <div id="budgetTicks" class="flex justify-between text-slate-500"></div>
         </div>
 
@@ -310,8 +311,9 @@ npm run eval          # Benchmark Gemini Flash vs Gemini 4 Neon gold set</pre>
 
 <script>
 const CURRENCY_META = {
-  THB: { symbol: '฿', code: 'THB' },
   USD: { symbol: '$', code: 'USD' },
+  THB: { symbol: '฿', code: 'THB' },
+  VND: { symbol: '₫', code: 'VND' },
   SGD: { symbol: 'S$', code: 'SGD' },
   EUR: { symbol: '€', code: 'EUR' },
   GBP: { symbol: '£', code: 'GBP' },
@@ -331,8 +333,12 @@ const AMENITY_CHIPS = [
 let APP_DATA = {
   listings: [],
   posters: [],
-  landmarks: { 'chiang-mai': [] },
-  fx: { rates: { THB: 1, USD: 0.0292, SGD: 0.0392, EUR: 0.0274, GBP: 0.0231, AUD: 0.0448 }, source: 'fallback' },
+  cities: {
+    'chiang-mai': { name: 'Chiang Mai, TH', center: [18.795, 98.985], zoom: 12, defaultCurrency: 'THB', defaultLandmark: '4seas' },
+    'da-nang': { name: 'Da Nang, VN', center: [16.058, 108.235], zoom: 13, defaultCurrency: 'VND', defaultLandmark: 'an-thuong' }
+  },
+  landmarks: { 'chiang-mai': [], 'da-nang': [] },
+  fx: { base: 'USD', rates: { USD: 1, THB: 34.0, VND: 25400, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 }, source: 'fallback' },
   user_state: { saved: {}, hidden: {}, notes: {} }
 };
 
@@ -342,7 +348,7 @@ const state = {
   currency: 'USD',
   landmark: '4seas',
   bikeMax: 25,
-  budgetThb: 70000, // 70000 = Any
+  budgetUsd: 2500, // 2500 = Any
   postedSince: '',
   beds: 'any',
   strictStay: false,
@@ -373,20 +379,58 @@ function initMap() {
   markersLayer = L.layerGroup().addTo(map);
 }
 
-function fmtMoney(thb, compact = false) {
-  if (!thb) return 'N/A';
-  const rate = APP_DATA.fx?.rates?.[state.currency] || 1;
-  const sym = CURRENCY_META[state.currency]?.symbol || '฿';
-  const val = Math.round(thb * rate);
-  if (compact && state.currency === 'THB' && thb >= 1000) {
-    return `฿${(thb / 1000).toFixed(1).replace('.0', '')}k`;
-  }
-  return `${sym}${val.toLocaleString()}`;
+function getRate(code) {
+  const rates = APP_DATA.fx?.rates || {};
+  if (rates[code]) return rates[code];
+  const fb = { USD: 1, THB: 34.0, VND: 25400, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 };
+  return fb[code] || 1;
 }
 
-function fmtSubThb(thb) {
-  if (!thb || state.currency === 'THB') return '';
-  return `฿${thb.toLocaleString()}`;
+function tierAmountAndCurrency(tier, listingCity = state.city) {
+  if (!tier) return { amount: null, currency: listingCity === 'da-nang' ? 'VND' : 'THB' };
+  if (tier.price_local != null && tier.currency) {
+    return { amount: tier.price_local, currency: tier.currency };
+  }
+  if (tier.price_vnd != null) return { amount: tier.price_vnd, currency: 'VND' };
+  if (tier.price_usd != null) return { amount: tier.price_usd, currency: 'USD' };
+  if (tier.price_thb != null) return { amount: tier.price_thb, currency: 'THB' };
+  return { amount: null, currency: listingCity === 'da-nang' ? 'VND' : 'THB' };
+}
+
+function toUsd(amount, fromCurrency = 'THB') {
+  if (!amount) return null;
+  return amount / getRate(fromCurrency);
+}
+
+function convertCurrency(amount, fromCurrency = 'THB', toCurrency = state.currency) {
+  if (!amount) return null;
+  if (fromCurrency === toCurrency) return amount;
+  return (amount / getRate(fromCurrency)) * getRate(toCurrency);
+}
+
+function fmtMoney(amount, fromCurrency = 'THB', compact = false) {
+  if (!amount) return 'N/A';
+  const to = state.currency;
+  const val = convertCurrency(amount, fromCurrency, to);
+  const sym = CURRENCY_META[to]?.symbol || '';
+  if (to === 'VND') {
+    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace('.0', '')}M₫`;
+    return `${Math.round(val / 1000)}k₫`;
+  }
+  if (compact && to === 'THB' && val >= 1000) {
+    return `฿${(val / 1000).toFixed(1).replace('.0', '')}k`;
+  }
+  return `${sym}${Math.round(val).toLocaleString()}`;
+}
+
+function fmtNativeSub(amount, fromCurrency = 'THB') {
+  if (!amount || fromCurrency === state.currency) return '';
+  if (fromCurrency === 'VND') {
+    if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(1).replace('.0', '')}M VND`;
+    return `${Math.round(amount).toLocaleString()} VND`;
+  }
+  const sym = CURRENCY_META[fromCurrency]?.symbol || fromCurrency + ' ';
+  return `${sym}${Math.round(amount).toLocaleString()}`;
 }
 
 function photoUrl(ph) {
@@ -399,37 +443,34 @@ function photoUrl(ph) {
 function resolveTier(listing, stayKey = state.stay) {
   const pricing = listing.extracted?.pricing;
   const tiers = pricing?.tiers || [];
+  const city = listing.city || 'chiang-mai';
   if (tiers.length === 0) {
-    return { price_thb: null, unit: '/mo', explicit: false, certainty: 'low', mismatch: true, note: 'Price not specified' };
+    return { amount: null, currency: city === 'da-nang' ? 'VND' : 'THB', unitLabel: '/mo', explicit: false, certainty: 'low', mismatch: true, note: 'Price not specified' };
   }
 
   const targetDays = stayKey === '1w' ? 7 : stayKey === '1m' ? 30 : 365;
+  const wrap = (t, mismatch) => {
+    const { amount, currency } = tierAmountAndCurrency(t, city);
+    return {
+      ...t,
+      amount,
+      currency,
+      usdEquiv: toUsd(amount, currency),
+      unitLabel: t.unit === 'week' ? '/wk' : t.unit === 'day' ? '/day' : '/mo',
+      mismatch
+    };
+  };
+
   const exactBucket = tiers.find((t) => t.duration_bucket === stayKey);
-  if (exactBucket) {
-    return {
-      ...exactBucket,
-      unitLabel: exactBucket.unit === 'week' ? '/wk' : exactBucket.unit === 'day' ? '/day' : '/mo',
-      mismatch: false
-    };
-  }
-  // Check range containment
+  if (exactBucket) return wrap(exactBucket, false);
+
   const inRange = tiers.find((t) => targetDays >= (t.min_days || 1) && (!t.max_days || targetDays <= t.max_days));
-  if (inRange) {
-    return {
-      ...inRange,
-      unitLabel: inRange.unit === 'week' ? '/wk' : inRange.unit === 'day' ? '/day' : '/mo',
-      mismatch: false
-    };
-  }
-  // Fallback to shortest available tier & flag min-stay mismatch
+  if (inRange) return wrap(inRange, false);
+
   const sorted = [...tiers].sort((a, b) => (a.min_days || 365) - (b.min_days || 365));
   const shortest = sorted[0];
   const minStayDays = pricing?.min_stay_days || shortest.min_days || 365;
-  return {
-    ...shortest,
-    unitLabel: shortest.unit === 'week' ? '/wk' : '/mo',
-    mismatch: targetDays < minStayDays
-  };
+  return wrap(shortest, targetDays < minStayDays);
 }
 
 function certBadge(certainty, explicit) {
@@ -458,6 +499,7 @@ function getFiltered() {
   const saved = APP_DATA.user_state?.saved || {};
 
   const list = APP_DATA.listings.filter((l) => {
+    if ((l.city || 'chiang-mai') !== state.city) return false;
     if (l.extracted?.post_type !== 'offering') return false;
     if (hidden[l.id]) return false;
     if (state.hideDupes && l.is_duplicate) return false;
@@ -480,9 +522,9 @@ function getFiltered() {
 
     const tier = resolveTier(l);
     if (state.strictStay && tier.mismatch) return false;
-    if (state.budgetThb < 70000 && tier.price_thb) {
-      const compareThb = tier.unit === 'week' ? tier.price_thb * 4 : tier.price_thb;
-      if (compareThb > state.budgetThb) return false;
+    if (state.budgetUsd < 2500 && tier.usdEquiv) {
+      const compareUsd = tier.unit === 'week' ? tier.usdEquiv * 4 : tier.unit === 'day' ? tier.usdEquiv * 30 : tier.usdEquiv;
+      if (compareUsd > state.budgetUsd) return false;
     }
 
     if (state.triageView === 'saved' && !saved[l.id]) return false;
@@ -497,8 +539,8 @@ function getFiltered() {
 
   return list.sort((a, b) => {
     if (state.sort === 'bike') return getBikeInfo(a).bike_min - getBikeInfo(b).bike_min;
-    if (state.sort === 'priceAsc') return (resolveTier(a).price_thb || 999999) - (resolveTier(b).price_thb || 999999);
-    if (state.sort === 'priceDesc') return (resolveTier(b).price_thb || 0) - (resolveTier(a).price_thb || 0);
+    if (state.sort === 'priceAsc') return (resolveTier(a).usdEquiv || 999999) - (resolveTier(b).usdEquiv || 999999);
+    if (state.sort === 'priceDesc') return (resolveTier(b).usdEquiv || 0) - (resolveTier(a).usdEquiv || 0);
     return (b.posted_at_iso || '').localeCompare(a.posted_at_iso || '');
   });
 }
@@ -567,7 +609,7 @@ function updateMap(listings) {
 
     const pinIcon = L.divIcon({
       className: '',
-      html: `<div class="${classes.join(' ')}">${isApprox ? '≈' : ''}${fmtMoney(tier.price_thb, true)}${saved[l.id] ? ' <span style="color:#f87171">♥</span>' : ''}</div>`,
+      html: `<div class="${classes.join(' ')}">${isApprox ? '≈' : ''}${fmtMoney(tier.amount, tier.currency, true)}${saved[l.id] ? ' <span style="color:#f87171">♥</span>' : ''}</div>`,
       iconSize: [0, 0]
     });
 
@@ -607,9 +649,9 @@ function renderEntries(listings) {
     const beds = ex.bedrooms === 0 ? 'Studio' : (ex.bedrooms != null ? `${ex.bedrooms} BR` : '? BR');
     const baths = ex.bathrooms != null ? `${ex.bathrooms} BA` : '';
     const sqm = ex.size_sqm ? `${ex.size_sqm}m²` : '';
-    const subThb = fmtSubThb(tier.price_thb);
+    const subNative = fmtNativeSub(tier.amount, tier.currency);
     const bikeStr = bike.is_approx ? `~${bike.bike_min_low}–${bike.bike_min_high}m` : `${bike.bike_min}m`;
-    const areaLabel = ex.location?.neighborhood || l.geo?.matched_area || 'Chiang Mai';
+    const areaLabel = ex.location?.neighborhood || l.geo?.matched_area || (APP_DATA.cities?.[state.city]?.name || 'City');
 
     if (state.density === 'compact') {
       return `
@@ -632,7 +674,7 @@ function renderEntries(listings) {
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <div onclick="openDetail('${l.id}')" class="text-right cursor-pointer">
-              <div class="font-bold tabular-nums">${fmtMoney(tier.price_thb)}${tier.unitLabel || ''}</div>
+              <div class="font-bold tabular-nums">${fmtMoney(tier.amount, tier.currency)}${tier.unitLabel || ''}</div>
               ${tier.mismatch ? `<span class="text-red-400 text-[11px]">Min ${ex.pricing?.min_stay_label || '?'}</span>` : certBadge(tier.certainty, tier.explicit)}
             </div>
             <a href="${l.post_url}" target="_blank" rel="noopener" class="text-blue-400 hover:underline px-1">FB ↗</a>
@@ -679,8 +721,8 @@ function renderEntries(listings) {
               <div class="text-slate-400 mt-0.5">${areaLabel} · ${[beds, baths, sqm].filter(Boolean).join(' · ')}</div>
             </div>
             <div class="text-right shrink-0">
-              <div class="text-base font-bold tabular-nums">${fmtMoney(tier.price_thb)}<span class="text-xs font-normal text-slate-400">${tier.unitLabel || ''}</span></div>
-              ${subThb ? `<div class="text-slate-400 tabular-nums text-[11px]">${subThb}${tier.unitLabel || ''}</div>` : ''}
+              <div class="text-base font-bold tabular-nums">${fmtMoney(tier.amount, tier.currency)}<span class="text-xs font-normal text-slate-400">${tier.unitLabel || ''}</span></div>
+              ${subNative ? `<div class="text-slate-400 tabular-nums text-[11px]">${subNative}${tier.unitLabel || ''}</div>` : ''}
               <div class="mt-0.5">${certBadge(tier.certainty, tier.explicit)}</div>
             </div>
           </div>
@@ -755,14 +797,14 @@ function renderQuickInspector(listings) {
           const t = resolveTier(sel, k);
           const label = k === '1w' ? '1 week' : k === '1m' ? '1 month' : '1 year';
           const active = k === state.stay;
-          const ok = !t.mismatch && t.price_thb;
+          const ok = !t.mismatch && t.amount;
           return `
             <div onclick="setStay('${k}')" class="p-2 rounded-lg border cursor-pointer transition ${active ? 'border-blue-500 bg-blue-500/15' : 'border-slate-700/80 bg-slate-900/70'}">
               <div class="text-slate-400 flex items-center justify-between text-[11px]">
                 <span>${label}</span>
                 ${ok ? `<span class="w-1.5 h-1.5 rounded-full ${t.certainty==='high'?'bg-emerald-400':t.certainty==='medium'?'bg-amber-400':'bg-red-400'}"></span>` : ''}
               </div>
-              <div class="font-bold tabular-nums mt-0.5">${ok ? `${fmtMoney(t.price_thb)}${t.unitLabel}` : 'N/A'}</div>
+              <div class="font-bold tabular-nums mt-0.5">${ok ? `${fmtMoney(t.amount, t.currency)}${t.unitLabel}` : 'N/A'}</div>
             </div>
           `;
         }).join('')}
@@ -836,21 +878,25 @@ function openDetail(id) {
       <!-- Pricing Tiers Table -->
       <div class="rounded-xl border overflow-hidden" style="border-color:var(--border);">
         <div class="px-4 py-2.5 surface-2 flex items-center justify-between">
-          <span class="font-semibold">Pricing by Agreement Length (${state.currency} & THB)</span>
+          <span class="font-semibold">Pricing by Agreement Length (${state.currency} & Local)</span>
           <span class="text-slate-400">Min stay: <strong>${ex.pricing?.min_stay_label || 'Unknown'}</strong> (${ex.pricing?.min_stay_explicit ? 'Explicit' : 'Implied'} · ${ex.pricing?.min_stay_certainty || 'low'})</span>
         </div>
         <div class="divide-y divide-slate-800">
-          ${(ex.pricing?.tiers || []).map((t) => `
+          ${(ex.pricing?.tiers || []).map((t) => {
+            const { amount, currency } = tierAmountAndCurrency(t, l.city || state.city);
+            const sub = fmtNativeSub(amount, currency);
+            return `
             <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <span class="font-semibold uppercase min-w-[44px]">${t.duration_bucket}</span>
               <span class="text-slate-400 flex-1 min-w-[200px]">${t.note || ''}</span>
               <div class="flex items-center gap-2 shrink-0">
                 ${certBadge(t.certainty, t.explicit)}
-                <span class="text-sm font-bold tabular-nums">${fmtMoney(t.price_thb)}/${t.unit === 'week' ? 'wk' : 'mo'}</span>
-                ${fmtSubThb(t.price_thb) ? `<span class="text-slate-400 tabular-nums">(${fmtSubThb(t.price_thb)})</span>` : ''}
+                <span class="text-sm font-bold tabular-nums">${fmtMoney(amount, currency)}/${t.unit === 'week' ? 'wk' : t.unit === 'day' ? 'day' : 'mo'}</span>
+                ${sub ? `<span class="text-slate-400 tabular-nums">(${sub})</span>` : ''}
               </div>
             </div>
-          `).join('') || '<div class="p-3 text-slate-400">No price tiers extracted.</div>'}
+          `;
+          }).join('') || '<div class="p-3 text-slate-400">No price tiers extracted.</div>'}
         </div>
       </div>
 
@@ -1149,11 +1195,23 @@ async function restoreHidden() { await postUserState({ action: 'restore_hidden' 
 async function saveNote(id, note) { await postUserState({ action: 'note', id, note }); }
 
 // UI Controls
+function setCity(city) {
+  state.city = city;
+  const meta = APP_DATA.cities?.[city] || { center: [18.795, 98.985], zoom: 12, defaultLandmark: '4seas' };
+  const lms = APP_DATA.landmarks[city] || [];
+  state.landmark = meta.defaultLandmark || lms[0]?.id || '4seas';
+  document.getElementById('landmarkSelect').innerHTML = lms.map((lm) =>
+    `<option value="${lm.id}" ${lm.id === state.landmark ? 'selected' : ''}>★ ${lm.name}</option>`
+  ).join('');
+  state.selectedId = null;
+  if (map && meta.center) map.setView(meta.center, meta.zoom || 12);
+  render();
+}
 function setStay(s) { state.stay = s; render(); }
 function setCurrency(c) { state.currency = c; render(); }
 function setLandmark(lm) { state.landmark = lm; render(); }
 function setBikeMax(v) { state.bikeMax = Number(v); document.getElementById('bikeRange').value = state.bikeMax; render(); }
-function setBudgetThb(v) { state.budgetThb = Number(v); render(); }
+function setBudgetUsd(v) { state.budgetUsd = Number(v); render(); }
 function setPostedSince(v) { state.postedSince = v; document.getElementById('postedDateInput').value = v; render(); }
 function setQuickDate(days) {
   const dt = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
@@ -1181,9 +1239,10 @@ function cyclePhoto(id, delta) {
 }
 function resetFilters() {
   state.stay = '1m';
-  state.landmark = '4seas';
+  const meta = APP_DATA.cities?.[state.city] || { defaultLandmark: '4seas' };
+  state.landmark = meta.defaultLandmark || '4seas';
   state.bikeMax = 25;
-  state.budgetThb = 70000;
+  state.budgetUsd = 2500;
   state.postedSince = '';
   state.beds = 'any';
   state.strictStay = false;
@@ -1192,7 +1251,7 @@ function resetFilters() {
   state.amenities.clear();
   state.triageView = 'all';
   document.getElementById('bikeRange').value = 25;
-  document.getElementById('budgetRange').value = 70000;
+  document.getElementById('budgetRange').value = 2500;
   document.getElementById('postedDateInput').value = '';
   document.getElementById('strictStayToggle').checked = false;
   document.getElementById('hideDupesToggle').checked = true;
@@ -1225,13 +1284,14 @@ function render() {
   document.getElementById('bikeReadout').textContent = state.bikeMax >= 45 ? 'Any' : `≤ ${state.bikeMax} min`;
   const unit = state.stay === '1w' ? '/wk' : '/mo';
   document.getElementById('budgetUnit').textContent = unit;
-  const dispBudget = state.stay === '1w' ? Math.round(state.budgetThb / 4) : state.budgetThb;
-  document.getElementById('budgetReadout').textContent = state.budgetThb >= 70000 ? 'Any' : `≤ ${fmtMoney(dispBudget)}`;
-  document.getElementById('budgetTicks').innerHTML = `<span>${fmtMoney(state.stay==='1w'?1250:5000, true)}</span><span>${fmtMoney(state.stay==='1w'?7500:30000, true)}</span><span>Any</span>`;
+  const dispBudgetUsd = state.stay === '1w' ? Math.round(state.budgetUsd / 4) : state.budgetUsd;
+  document.getElementById('budgetReadout').textContent = state.budgetUsd >= 2500 ? 'Any' : `≤ ${fmtMoney(dispBudgetUsd, 'USD')}`;
+  document.getElementById('budgetTicks').innerHTML = `<span>${fmtMoney(state.stay==='1w'?40:150, 'USD', true)}</span><span>${fmtMoney(state.stay==='1w'?250:1000, 'USD', true)}</span><span>Any</span>`;
 
-  document.getElementById('fxInfo').textContent = state.currency === 'THB'
-    ? 'Showing native THB'
-    : `FX: ฿1,000 ≈ ${fmtMoney(1000)} (${APP_DATA.fx?.source || 'cached'})`;
+  const cityCur = APP_DATA.cities?.[state.city]?.defaultCurrency || 'THB';
+  document.getElementById('fxInfo').textContent = state.currency === cityCur
+    ? `Showing native ${cityCur}`
+    : `FX: $100 ≈ ${fmtMoney(100, 'USD')} (${APP_DATA.fx?.source || 'cached'})`;
 
   const savedCount = Object.keys(APP_DATA.user_state?.saved || {}).length;
   const hiddenCount = Object.keys(APP_DATA.user_state?.hidden || {}).length;
@@ -1255,7 +1315,7 @@ function render() {
     state.selectedId = listings[0].id;
   }
 
-  const totalOfferings = APP_DATA.listings.filter((l) => l.extracted?.post_type === 'offering').length;
+  const totalOfferings = APP_DATA.listings.filter((l) => (l.city || 'chiang-mai') === state.city && l.extracted?.post_type === 'offering').length;
   const stayWord = state.stay === '1w' ? '1-week' : state.stay === '1m' ? '1-month' : '1-year';
   document.getElementById('matchCount').textContent = `${listings.length} of ${totalOfferings} rentals`;
   document.getElementById('stayContextLabel').textContent = `· ${stayWord} view (${state.currency})`;
@@ -1276,20 +1336,35 @@ async function boot() {
     const resp = await fetch('./data.json');
     APP_DATA = await resp.json();
     APP_DATA.user_state = loadLocalUserState(APP_DATA.user_state);
-    // Refresh live FX rates in background
-    fetch('https://open.er-api.com/v6/latest/THB')
+    // Refresh live USD-based FX rates in background
+    fetch('https://open.er-api.com/v6/latest/USD')
       .then((r) => r.ok ? r.json() : null)
       .then((j) => {
-        if (j?.rates?.USD) {
+        if (j?.rates?.THB && j?.rates?.VND) {
           APP_DATA.fx = {
+            base: 'USD',
             updated_at: new Date().toISOString(),
             source: 'open.er-api.com',
-            rates: { THB: 1, USD: j.rates.USD, SGD: j.rates.SGD || 0.0392, EUR: j.rates.EUR || 0.0274, GBP: j.rates.GBP || 0.0231, AUD: j.rates.AUD || 0.0448 }
+            rates: { USD: 1, THB: j.rates.THB, VND: j.rates.VND, SGD: j.rates.SGD || 1.34, EUR: j.rates.EUR || 0.92, GBP: j.rates.GBP || 0.78, AUD: j.rates.AUD || 1.52 }
           };
           render();
         }
       })
       .catch(() => {});
+  }
+
+  // Populate city counts in city dropdown
+  const cityCounts = {};
+  for (const l of APP_DATA.listings || []) {
+    if (l.extracted?.post_type !== 'offering' || l.is_duplicate) continue;
+    const c = l.city || 'chiang-mai';
+    cityCounts[c] = (cityCounts[c] || 0) + 1;
+  }
+  const cityEntries = Object.entries(APP_DATA.cities || {});
+  if (cityEntries.length > 0) {
+    document.getElementById('citySelect').innerHTML = cityEntries.map(([slug, meta]) =>
+      `<option value="${slug}" ${slug === state.city ? 'selected' : ''}>${meta.name} (${cityCounts[slug] || 0})</option>`
+    ).join('');
   }
 
   // Populate landmark dropdown

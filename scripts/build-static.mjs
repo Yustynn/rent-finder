@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { CITY_LANDMARKS } from '../lib/geo.mjs';
+import { CITY_LANDMARKS, CITY_META } from '../lib/geo.mjs';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -78,21 +78,23 @@ async function main() {
     }
   }
 
-  // Fetch current FX rates to bake in as fresh default
+  // Fetch current USD-based multi-currency FX rates (THB, VND, USD, SGD, EUR, GBP, AUD)
   let fx = {
+    base: 'USD',
     updated_at: new Date().toISOString(),
     source: 'fallback',
-    rates: { THB: 1, USD: 0.0294, SGD: 0.0381, EUR: 0.0272, GBP: 0.0227, AUD: 0.0447 }
+    rates: { USD: 1, THB: 34.0, VND: 25400, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 }
   };
   try {
-    const r = await fetch('https://open.er-api.com/v6/latest/THB', { signal: AbortSignal.timeout(5000) });
+    const r = await fetch('https://open.er-api.com/v6/latest/USD', { signal: AbortSignal.timeout(5000) });
     if (r.ok) {
       const j = await r.json();
-      if (j?.rates?.USD) {
+      if (j?.rates?.THB && j?.rates?.VND) {
         fx = {
+          base: 'USD',
           updated_at: new Date().toISOString(),
           source: 'open.er-api.com',
-          rates: { THB: 1, USD: j.rates.USD, SGD: j.rates.SGD, EUR: j.rates.EUR, GBP: j.rates.GBP, AUD: j.rates.AUD }
+          rates: { USD: 1, THB: j.rates.THB, VND: j.rates.VND, SGD: j.rates.SGD, EUR: j.rates.EUR, GBP: j.rates.GBP, AUD: j.rates.AUD }
         };
       }
     }
@@ -104,10 +106,11 @@ async function main() {
     processed_count: (proc.listings || []).length,
     stats: proc.stats || {},
     raw_stats: raw.stats || {},
+    cities: CITY_META,
     landmarks: CITY_LANDMARKS,
     fx,
     user_state: userState,
-    posters: (posters.posters || []).slice(0, 50),
+    posters: (posters.posters || []).slice(0, 100),
     listings: staticListings
   };
 

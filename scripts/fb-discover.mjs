@@ -8,16 +8,34 @@ const ROOT = path.resolve(__dirname, '..');
 const PROFILE_DIR = path.join(ROOT, '.browser-profile');
 const DATA_DIR = path.join(ROOT, 'data');
 
-const QUERIES = [
-  'chiang mai rent condo apartment',
-  'chiang mai rentals house condo',
-  'เช่าคอนโด เชียงใหม่'
-];
+const CITY_QUERIES = {
+  'chiang-mai': [
+    'chiang mai rent condo apartment',
+    'chiang mai rentals house condo',
+    'เช่าคอนโด เชียงใหม่'
+  ],
+  'da-nang': [
+    'da nang short term rent apartment',
+    'da nang apartments houses for rent',
+    'danang expats housing rent',
+    'cho thuê căn hộ đà nẵng'
+  ]
+};
+
+function parseArgs(argv) {
+  const args = { city: 'chiang-mai', queries: [] };
+  for (let i = 2; i < argv.length; i++) {
+    if (argv[i] === '--city' && argv[i + 1]) args.city = argv[++i];
+    else if (argv[i] === '--query' && argv[i + 1]) args.queries.push(argv[++i]);
+  }
+  if (args.queries.length === 0) {
+    args.queries = CITY_QUERIES[args.city] || [`${args.city} short term rent apartment`];
+  }
+  return args;
+}
 
 async function extractGroupsFromPage(page, sourceLabel) {
-  // Wait a bit for React feed to hydrate
   await page.waitForTimeout(3000);
-  // Scroll twice to load more results
   for (let i = 0; i < 2; i++) {
     await page.evaluate(() => window.scrollBy(0, 1200));
     await page.waitForTimeout(1500);
@@ -37,24 +55,23 @@ async function extractGroupsFromPage(page, sourceLabel) {
       const name = (a.textContent || '').trim();
       if (!name || name.length < 3 || /^visit$/i.test(name) || /^join$/i.test(name)) continue;
 
-      // Climb up to find card text (privacy, member count, posts/day)
       let card = a;
       for (let d = 0; d < 8 && card.parentElement; d++) {
         card = card.parentElement;
         const txt = card.innerText || '';
-        if (/(Public|Private|สาธารณะ|ส่วนตัว)/i.test(txt) && /(member|สมาชิก|post|โพสต์)/i.test(txt)) {
+        if (/(Public|Private|Công khai|Riêng tư|สาธารณะ|ส่วนตัว)/i.test(txt) && /(member|thành viên|สมาชิก|post|bài viết|โพสต์)/i.test(txt)) {
           break;
         }
       }
       const cardText = (card.innerText || '').replace(/\s+/g, ' ').trim();
-      const privacyMatch = cardText.match(/\b(Public|Private|สาธารณะ|ส่วนตัว)\b/i);
-      const membersMatch = cardText.match(/([\d.,]+[KkMm]?\s*(?:members?|สมาชิก))/i);
-      const activityMatch = cardText.match(/([\d,+]+\s*posts?\s*(?:a|per)\s*(?:day|week|month)|[\d,+]+\s*โพสต์ต่อ(?:วัน|สัปดาห์|เดือน))/i);
+      const privacyMatch = cardText.match(/\b(Public|Private|Công khai|Riêng tư|สาธารณะ|ส่วนตัว)\b/i);
+      const membersMatch = cardText.match(/([\d.,]+[KkMm]?\s*(?:members?|thành viên|สมาชิก))/i);
+      const activityMatch = cardText.match(/([\d,+]+\s*posts?\s*(?:a|per)\s*(?:day|week|month))/i);
 
       const privacyRaw = privacyMatch ? privacyMatch[1].toLowerCase() : 'unknown';
-      const privacy = (privacyRaw === 'public' || privacyRaw === 'สาธารณะ')
+      const privacy = ['public', 'công khai', 'สาธารณะ'].includes(privacyRaw)
         ? 'public'
-        : (privacyRaw === 'private' || privacyRaw === 'ส่วนตัว')
+        : ['private', 'riêng tư', 'ส่วนตัว'].includes(privacyRaw)
           ? 'private'
           : 'unknown';
 
@@ -77,6 +94,7 @@ async function extractGroupsFromPage(page, sourceLabel) {
 }
 
 async function main() {
+  const opts = parseArgs(process.argv);
   await fs.mkdir(DATA_DIR, { recursive: true });
 
   const context = await chromium.launchPersistentContext(PROFILE_DIR, {
@@ -87,44 +105,29 @@ async function main() {
 
   try {
     const page = context.pages()[0] || await context.newPage();
-
-    // 1. Verify session is logged in
     await page.goto('https://www.facebook.com/', { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForTimeout(2500);
-    const currentUrl = page.url();
-    const title = await page.title();
     const hasLoginInput = await page.locator('input[name="email"], input[name="pass"]').count();
-
-    if (currentUrl.includes('/login') || currentUrl.includes('/checkpoint') || hasLoginInput > 0) {
-      console.error(`NOT_LOGGED_IN: url=${currentUrl} title=${title}`);
+    if (page.url().includes('/login') || page.url().includes('/checkpoint') || hasLoginInput > 0) {
+      console.error(`NOT_LOGGED_IN: url=${page.url()}`);
       process.exit(2);
     }
-    console.log(`Logged in OK! Page title: ${title}`);
+    console.log(`Logged in OK! Discovering groups for city=${opts.city}`);
 
     const merged = new Map();
     const addGroups = (list) => {
       for (const g of list) {
         const prev = merged.get(g.slug);
-        if (!prev) {
-          merged.set(g.slug, g);
-        } else {
+        if (!prev) merged.set(g.slug, g);
+        else {
           if (prev.privacy === 'unknown' && g.privacy !== 'unknown') prev.privacy = g.privacy;
           if (!prev.members && g.members) prev.members = g.members;
           if (!prev.activity && g.activity) prev.activity = g.activity;
-          if (g.source === 'joined') prev.joined = true;
         }
       }
     };
 
-    // 2. Check already-joined groups
-    await page.goto('https://www.facebook.com/groups/joins/', { waitUntil: 'domcontentloaded', timeout: 30000 });
-    const joined = await extractGroupsFromPage(page, 'joined');
-    for (const g of joined) g.joined = true;
-    addGroups(joined);
-    console.log(`Found ${joined.length} joined groups`);
-
-    // 3. Search Facebook Groups for Chiang Mai rentals
-    for (const q of QUERIES) {
+    for (const q of opts.queries) {
       const searchUrl = `https://www.facebook.com/search/groups/?q=${encodeURIComponent(q)}`;
       console.log(`Searching: ${q}`);
       await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
@@ -134,12 +137,13 @@ async function main() {
     }
 
     const groups = Array.from(merged.values());
-    const outPath = path.join(DATA_DIR, 'groups.json');
-    await fs.writeFile(outPath, JSON.stringify({ discoveredAt: new Date().toISOString(), count: groups.length, groups }, null, 2));
+    const outFile = opts.city === 'chiang-mai' ? 'groups.json' : `groups_${opts.city}.json`;
+    const outPath = path.join(DATA_DIR, outFile);
+    await fs.writeFile(outPath, JSON.stringify({ city: opts.city, discoveredAt: new Date().toISOString(), count: groups.length, groups }, null, 2));
 
     console.log(`\nSaved ${groups.length} unique groups to ${outPath}\n`);
-    for (const g of groups.slice(0, 30)) {
-      console.log(`[${g.privacy.padEnd(7)}] ${g.joined ? '(JOINED) ' : ''}${g.name} | ${g.members || '?'} | ${g.activity || '?'} | ${g.url}`);
+    for (const g of groups.slice(0, 35)) {
+      console.log(`[${g.privacy.padEnd(7)}] ${g.name} | ${g.members || '?'} | ${g.activity || '?'} | ${g.url}`);
     }
   } finally {
     await context.close();

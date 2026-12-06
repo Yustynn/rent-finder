@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CITY_LANDMARKS } from './lib/geo.mjs';
+import { CITY_LANDMARKS, CITY_META } from './lib/geo.mjs';
 import { extractListing, applySemanticDedupe } from './lib/extractor.mjs';
 import { buildDedupeAndPosterStats } from './scripts/fb-scrape.mjs';
 
@@ -19,11 +19,12 @@ const USER_STATE_PATH = path.join(DATA_DIR, 'user_state.json');
 const PHOTOS_DIR = path.join(DATA_DIR, 'photos');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 
-// Default FX rates (1 THB -> target), refreshed lazily from open.er-api.com
+// Multi-currency FX rates (base: 1 USD -> target currency)
 let fxCache = {
+  base: 'USD',
   updated_at: null,
   source: 'fallback',
-  rates: { THB: 1, USD: 0.0292, SGD: 0.0392, EUR: 0.0274, GBP: 0.0231, AUD: 0.0448 }
+  rates: { USD: 1, THB: 34.0, VND: 25400, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 }
 };
 
 let extractInFlight = false;
@@ -32,20 +33,22 @@ async function getFxRates() {
   const ageMs = fxCache.updated_at ? Date.now() - Date.parse(fxCache.updated_at) : Infinity;
   if (ageMs < 12 * 3600 * 1000) return fxCache;
   try {
-    const resp = await fetch('https://open.er-api.com/v6/latest/THB', { signal: AbortSignal.timeout(5000) });
+    const resp = await fetch('https://open.er-api.com/v6/latest/USD', { signal: AbortSignal.timeout(5000) });
     if (resp.ok) {
       const json = await resp.json();
-      if (json?.rates?.USD) {
+      if (json?.rates?.THB && json?.rates?.VND) {
         fxCache = {
+          base: 'USD',
           updated_at: new Date().toISOString(),
           source: 'open.er-api.com',
           rates: {
-            THB: 1,
-            USD: json.rates.USD,
-            SGD: json.rates.SGD || 0.0392,
-            EUR: json.rates.EUR || 0.0274,
-            GBP: json.rates.GBP || 0.0231,
-            AUD: json.rates.AUD || 0.0448
+            USD: 1,
+            THB: json.rates.THB,
+            VND: json.rates.VND,
+            SGD: json.rates.SGD || 1.34,
+            EUR: json.rates.EUR || 0.92,
+            GBP: json.rates.GBP || 0.78,
+            AUD: json.rates.AUD || 1.52
           }
         };
       }
@@ -194,6 +197,7 @@ const server = http.createServer(async (req, res) => {
         processed_count: (proc.listings || []).length,
         stats: proc.stats || {},
         raw_stats: raw.stats || {},
+        cities: CITY_META,
         landmarks: CITY_LANDMARKS,
         fx,
         user_state: userState,

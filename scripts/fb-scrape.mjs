@@ -41,10 +41,11 @@ const DEFAULT_SHORT_TERM_GROUPS = [
 ];
 
 function parseArgs(argv) {
-  const args = { groups: [], maxPosts: 100, maxPhotos: 4, maxScrolls: 80, fresh: false };
+  const args = { city: 'chiang-mai', groups: [], maxPosts: 100, maxPhotos: 4, maxScrolls: 110, fresh: false };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--group' && argv[i + 1]) args.groups.push(argv[++i]);
+    if (a === '--city' && argv[i + 1]) args.city = argv[++i];
+    else if (a === '--group' && argv[i + 1]) args.groups.push(argv[++i]);
     else if (a === '--max-posts' && argv[i + 1]) args.maxPosts = Number(argv[++i]);
     else if (a === '--max-photos' && argv[i + 1]) args.maxPhotos = Number(argv[++i]);
     else if (a === '--scrolls' && argv[i + 1]) args.maxScrolls = Number(argv[++i]);
@@ -208,10 +209,10 @@ async function harvestVisibleCards(page, groupSlug, maxPhotos) {
     const feed = document.querySelector('div[role="feed"]');
     if (!feed) return [];
 
-    // Expand visible "See more" first
+    // Expand visible "See more" (EN / TH / VN) first
     for (const el of feed.querySelectorAll('div[role="button"], span[role="button"]')) {
       const t = (el.textContent || '').trim();
-      if (/^(See more|ดูเพิ่มเติม)$/i.test(t)) {
+      if (/^(See more|ดูเพิ่มเติม|Xem thêm)$/i.test(t)) {
         try { el.click(); } catch {}
       }
     }
@@ -262,7 +263,7 @@ async function harvestVisibleCards(page, groupSlug, maxPhotos) {
       const chunks = [];
       const seenText = new Set();
       for (const el of msgEls) {
-        const t = (el.innerText || '').replace(/\s*See more\s*$/i, '').replace(/\s*ดูเพิ่มเติม\s*$/, '').trim();
+        const t = (el.innerText || '').replace(/\s*(See more|ดูเพิ่มเติม|Xem thêm)\s*$/i, '').trim();
         if (t && !seenText.has(t)) { seenText.add(t); chunks.push(t); }
       }
       for (const a of links) {
@@ -458,7 +459,7 @@ async function scrapeGroup(context, group, opts, existingIds) {
           fb_post_id: resolvedPostId,
           post_url: resolvedPostUrl,
           commerce_url: item.commerce_url || null,
-          city: 'chiang-mai',
+          city: opts.city || 'chiang-mai',
           group_slug: group.slug,
           group_name: group.name || pageTitle.replace(/^\(\d+\)\s*/, '').replace(/\s*\|\s*Facebook$/i, ''),
           group_url: baseUrl,
