@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    body { width: 300px; font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; padding: 14px; background: #0f172a; color: #f8fafc; font-size: 13px; }
+    h1 { font-size: 15px; margin: 0 0 4px; display: flex; align-items: center; gap: 6px; }
+    .sub { color: #94a3b8; font-size: 12px; margin-bottom: 12px; }
+    .status { padding: 8px 10px; border-radius: 8px; background: #1e293b; margin-bottom: 12px; font-size: 12px; display: flex; align-items: center; gap: 8px; }
+    .dot { width: 8px; height: 8px; border-radius: 99px; background: #94a3b8; flex-shrink: 0; }
+    .dot.ok { background: #22c55e; }
+    .dot.err { background: #ef4444; }
+    button { width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-weight: 600; font-size: 12px; cursor: pointer; margin-bottom: 8px; }
+    button.primary { background: #2563eb; border-color: #2563eb; }
+    button:hover { filter: brightness(1.1); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    #log { font-size: 12px; color: #cbd5e1; white-space: pre-wrap; max-height: 120px; overflow-y: auto; margin-top: 6px; }
+    label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #cbd5e1; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Rent Finder Capture</h1>
+  <div class="sub">Grabs visible FB group posts + local photos</div>
+
+  <div class="status">
+    <span id="dot" class="dot"></span>
+    <span id="serverStatus">Checking local server...</span>
+  </div>
+
+  <label>
+    <input id="autoExtract" type="checkbox" checked />
+    Auto-extract new posts with Gemini CLI
+  </label>
+
+  <button id="btnVisible" class="primary">Capture Visible Posts</button>
+  <button id="btnScroll">Scroll & Capture (~15 posts)</button>
+  <button id="btnOpen">Open Rent Finder App ↗</button>
+
+  <div id="log"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

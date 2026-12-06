@@ -1,0 +1,15 @@
+# Secrets & persistent browser session (NEVER commit)
+.browser-profile/
+.env
+.env.local
+.dev.vars
+.dev.vars.*
+.cloudflare/
+
+# Local scraped data, SQLite DB & cached photos
+data/
+
+# Dependencies & build outputs
+node_modules/
+dist/
+.DS_Store

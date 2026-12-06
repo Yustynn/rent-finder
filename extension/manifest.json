@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Rent Finder — FB Group Capture",
+  "version": "0.1.0",
+  "description": "Capture visible Facebook Group rental posts, poster info, and local photos directly into your local Rent Finder app.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "https://www.facebook.com/*",
+    "http://localhost:3456/*",
+    "http://127.0.0.1:3456/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Capture FB Rental Posts"
+  }
+}

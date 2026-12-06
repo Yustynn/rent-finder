@@ -1,0 +1,22 @@
+{
+  "name": "rent-finder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "fb:login": "node scripts/fb-login.mjs",
+    "fb:discover": "node scripts/fb-discover.mjs",
+    "fb:scrape": "node scripts/fb-scrape.mjs",
+    "extract": "node scripts/extract.mjs",
+    "eval": "node scripts/eval-benchmark.mjs",
+    "build:static": "node scripts/build-static.mjs",
+    "deploy": "npm run build:static && npx cf deploy --prebuilt --secrets-file .dev.vars"
+  },
+  "dependencies": {
+    "playwright-core": "^1.52.0"
+  },
+  "devDependencies": {
+    "cf": "^1.0.0-rc.7"
+  }
+}

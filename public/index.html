@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rent Finder — Chiang Mai</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #263248;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .card { background: var(--surface); border: 1px solid var(--border); }
+    .surface-2 { background: var(--surface-2); border: 1px solid var(--border); }
+    .pill-active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .cert-high { color: #4ade80; border-color: rgba(34,197,94,0.4); background: rgba(34,197,94,0.12); }
+    .cert-medium { color: #fbbf24; border-color: rgba(245,158,11,0.4); background: rgba(245,158,11,0.12); }
+    .cert-low { color: #f87171; border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.12); }
+    /* Leaflet custom price markers */
+    .rf-price-pin {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 9999px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      transform: translate(-50%, -50%);
+      transition: transform 0.12s ease;
+    }
+    .rf-price-pin:hover { transform: translate(-50%, -50%) scale(1.12); z-index: 900 !important; }
+    .rf-price-pin.selected { background: #2563eb; border-color: #93c5fd; color: #fff; z-index: 950 !important; }
+    .rf-price-pin.approx { background: #7c3aed; border-color: #c4b5fd; }
+    .rf-price-pin.mismatch { background: #334155; color: #cbd5e1; border-color: #64748b; }
+    .rf-landmark-pin {
+      background: #dc2626;
+      color: #fff;
+      border: 2px solid #fecaca;
+      border-radius: 8px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(220,38,38,0.5);
+      transform: translate(-50%, -50%);
+    }
+    .leaflet-container { background: #0f172a; font-family: inherit; }
+    .photo-strip { scrollbar-width: none; -ms-overflow-style: none; scroll-behavior: smooth; }
+    .photo-strip::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body class="m-0 p-0 antialiased">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 border-b px-4 py-2.5" style="background:#0f172a; border-color:var(--border);">
+      <div class="max-w-[1680px] mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0">RF</div>
+          <span class="text-sm font-bold tracking-tight">Rent Finder</span>
+          <select id="citySelect" class="text-xs px-2 py-1 rounded-md surface-2 text-slate-100 cursor-pointer">
+            <option value="chiang-mai" selected>Chiang Mai, TH</option>
+            <option value="bangkok" disabled>Bangkok (extensible)</option>
+          </select>
+          <span id="syncStatus" class="hidden md:inline-flex items-center gap-1.5 text-xs text-slate-400 ml-1">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            Loading...
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Stay Length Toggle (1 week / 1 month / 1 year) -->
+          <div class="inline-flex items-center rounded-lg surface-2 p-0.5 text-xs">
+            <button onclick="setStay('1w')" data-stay="1w" class="stay-btn px-2.5 py-1 rounded-md cursor-pointer transition">1 week</button>
+            <button onclick="setStay('1m')" data-stay="1m" class="stay-btn px-2.5 py-1 rounded-md cursor-pointer transition">1 month</button>
+            <button onclick="setStay('1y')" data-stay="1y" class="stay-btn px-2.5 py-1 rounded-md cursor-pointer transition">1 year</button>
+          </div>
+
+          <!-- Currency Selector -->
+          <select id="currencySelect" onchange="setCurrency(this.value)" class="text-xs px-2.5 py-1.5 rounded-lg surface-2 text-slate-100 font-medium cursor-pointer">
+            <option value="THB">THB (฿)</option>
+            <option value="USD" selected>USD ($)</option>
+            <option value="SGD">SGD (S$)</option>
+            <option value="EUR">EUR (€)</option>
+            <option value="GBP">GBP (£)</option>
+            <option value="AUD">AUD (A$)</option>
+          </select>
+
+          <button onclick="openPostersModal()" class="text-xs px-2.5 py-1.5 rounded-lg surface-2 hover:border-blue-500 cursor-pointer">
+            Posters (<span id="posterCountBadge">0</span>)
+          </button>
+
+          <button onclick="openToolsModal()" class="text-xs px-2.5 py-1.5 rounded-lg surface-2 hover:border-blue-500 cursor-pointer">
+            Ext / Bookmarklet
+          </button>
+
+          <button onclick="toggleMobileFilters()" class="lg:hidden text-xs px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-medium cursor-pointer">
+            Filters
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 3-COLUMN LAYOUT -->
+    <div class="flex-1 max-w-[1680px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 items-start">
+
+      <!-- COLUMN 1: FILTERS -->
+      <aside id="filterSidebar" class="hidden lg:block lg:col-span-3 xl:col-span-2 card rounded-xl p-3.5 space-y-4 lg:sticky lg:top-[62px] text-xs">
+        <div class="flex items-center justify-between pb-2 border-b" style="border-color:var(--border);">
+          <span class="font-semibold text-sm">Filters</span>
+          <button onclick="resetFilters()" class="text-blue-400 hover:underline cursor-pointer">Reset all</button>
+        </div>
+
+        <!-- Stay Length -->
+        <div class="space-y-1.5">
+          <label class="font-medium text-slate-400 block">Stay Length</label>
+          <div class="grid grid-cols-3 gap-1">
+            <button onclick="setStay('1w')" data-stay-side="1w" class="stay-side-btn py-1.5 rounded-lg border border-slate-700 cursor-pointer">1 wk</button>
+            <button onclick="setStay('1m')" data-stay-side="1m" class="stay-side-btn py-1.5 rounded-lg border border-slate-700 cursor-pointer">1 mo</button>
+            <button onclick="setStay('1y')" data-stay-side="1y" class="stay-side-btn py-1.5 rounded-lg border border-slate-700 cursor-pointer">1 yr</button>
+          </div>
+          <label class="inline-flex items-center gap-1.5 pt-1 cursor-pointer select-none text-slate-400">
+            <input id="strictStayToggle" type="checkbox" onchange="toggleStrictStay(this.checked)" class="accent-blue-500 cursor-pointer" />
+            <span>Hide min-stay mismatch</span>
+          </label>
+        </div>
+
+        <!-- Landmark & OSRM Bike Time -->
+        <div class="space-y-1.5 pt-2.5 border-t" style="border-color:var(--border);">
+          <div class="flex items-center justify-between">
+            <label class="font-medium text-slate-400">Bike Time</label>
+            <span id="bikeReadout" class="text-blue-400 font-mono font-semibold tabular-nums">≤ 25 min</span>
+          </div>
+          <select id="landmarkSelect" onchange="setLandmark(this.value)" class="w-full px-2 py-1.5 rounded-lg surface-2 text-slate-100 cursor-pointer"></select>
+          <input id="bikeRange" type="range" min="5" max="45" value="25" oninput="setBikeMax(this.value)" class="w-full accent-blue-500 cursor-pointer" />
+          <div class="flex items-center justify-between gap-1">
+            <button onclick="setBikeMax(10)" class="px-1.5 py-0.5 rounded surface-2 hover:border-blue-500 cursor-pointer">≤10m</button>
+            <button onclick="setBikeMax(15)" class="px-1.5 py-0.5 rounded surface-2 hover:border-blue-500 cursor-pointer font-semibold text-blue-300">≤15m</button>
+            <button onclick="setBikeMax(25)" class="px-1.5 py-0.5 rounded surface-2 hover:border-blue-500 cursor-pointer">≤25m</button>
+            <button onclick="setBikeMax(45)" class="px-1.5 py-0.5 rounded surface-2 hover:border-blue-500 cursor-pointer">Any</button>
+          </div>
+        </div>
+
+        <!-- Max Budget (converted currency) -->
+        <div class="space-y-1.5 pt-2.5 border-t" style="border-color:var(--border);">
+          <div class="flex items-center justify-between">
+            <label class="font-medium text-slate-400">Max Price (<span id="budgetUnit">/mo</span>)</label>
+            <span id="budgetReadout" class="font-mono font-semibold tabular-nums">Any</span>
+          </div>
+          <input id="budgetRange" type="range" min="5000" max="70000" step="1000" value="70000" oninput="setBudgetThb(this.value)" class="w-full accent-blue-500 cursor-pointer" />
+          <div id="budgetTicks" class="flex justify-between text-slate-500"></div>
+        </div>
+
+        <!-- Posted >= Date -->
+        <div class="space-y-1.5 pt-2.5 border-t" style="border-color:var(--border);">
+          <label class="font-medium text-slate-400 block">Posted &ge; Date</label>
+          <input id="postedDateInput" type="date" onchange="setPostedSince(this.value)" class="w-full px-2 py-1.5 rounded-lg surface-2 text-slate-100 cursor-pointer" />
+          <div class="flex flex-wrap gap-1">
+            <button onclick="setQuickDate(1)" class="px-1.5 py-0.5 rounded surface-2 hover:border-blue-500 cursor-pointer">24h</button>
+            <button onclick="setQuickDate(3)" class="px-1.5 py-0.5 rounded surface-2 hover:border-blue-500 cursor-pointer">3d</button>
+            <button onclick="setQuickDate(7)" class="px-1.5 py-0.5 rounded surface-2 hover:border-blue-500 cursor-pointer">7d</button>
+            <button onclick="setPostedSince('')" class="px-1.5 py-0.5 rounded surface-2 hover:border-blue-500 cursor-pointer">All</button>
+          </div>
+        </div>
+
+        <!-- Bedrooms -->
+        <div class="space-y-1.5 pt-2.5 border-t" style="border-color:var(--border);">
+          <label class="font-medium text-slate-400 block">Bedrooms</label>
+          <div class="grid grid-cols-5 gap-1">
+            <button onclick="setBeds('any')" data-beds="any" class="beds-btn py-1 rounded border border-slate-700 cursor-pointer">Any</button>
+            <button onclick="setBeds('0')" data-beds="0" class="beds-btn py-1 rounded border border-slate-700 cursor-pointer">Stu</button>
+            <button onclick="setBeds('1')" data-beds="1" class="beds-btn py-1 rounded border border-slate-700 cursor-pointer">1</button>
+            <button onclick="setBeds('2')" data-beds="2" class="beds-btn py-1 rounded border border-slate-700 cursor-pointer">2</button>
+            <button onclick="setBeds('3')" data-beds="3" class="beds-btn py-1 rounded border border-slate-700 cursor-pointer">3+</button>
+          </div>
+        </div>
+
+        <!-- Amenities / Utilities -->
+        <div class="space-y-1.5 pt-2.5 border-t" style="border-color:var(--border);">
+          <label class="font-medium text-slate-400 block">Utilities & Amenities</label>
+          <div id="amenityChips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- Dedupe & List Triage -->
+        <div class="space-y-1.5 pt-2.5 border-t" style="border-color:var(--border);">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
+            <input id="hideDupesToggle" type="checkbox" checked onchange="toggleHideDupes(this.checked)" class="accent-blue-500 cursor-pointer" />
+            <span>Hide cross-post duplicates</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
+            <input id="onlyWithPhotosToggle" type="checkbox" onchange="toggleOnlyPhotos(this.checked)" class="accent-blue-500 cursor-pointer" />
+            <span>Only with photos</span>
+          </label>
+          <div class="grid grid-cols-2 gap-1 pt-1">
+            <button onclick="setTriageView('all')" id="triage-all" class="py-1.5 rounded-lg border border-slate-700 cursor-pointer">Active</button>
+            <button onclick="setTriageView('saved')" id="triage-saved" class="py-1.5 rounded-lg border border-slate-700 cursor-pointer">Saved (<span id="savedCount">0</span>)</button>
+          </div>
+          <button id="restoreHiddenBtn" onclick="restoreHidden()" class="hidden w-full text-center text-blue-400 hover:underline pt-1 cursor-pointer"></button>
+        </div>
+
+        <div id="fxInfo" class="pt-2 border-t text-slate-500" style="border-color:var(--border);"></div>
+      </aside>
+
+      <!-- COLUMN 2: ENTRIES -->
+      <section class="lg:col-span-5 xl:col-span-5 space-y-3 min-w-0">
+        <div class="card rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="matchCount" class="font-semibold">Loading...</span>
+            <span id="stayContextLabel" class="text-slate-400"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="sortSelect" onchange="setSort(this.value)" class="px-2 py-1 rounded-lg surface-2 text-slate-100 cursor-pointer">
+              <option value="bike">Sort: Closest to landmark</option>
+              <option value="priceAsc">Sort: Price (Low → High)</option>
+              <option value="priceDesc">Sort: Price (High → Low)</option>
+              <option value="newest">Sort: Newest posted</option>
+            </select>
+            <div class="inline-flex rounded-lg surface-2 overflow-hidden">
+              <button onclick="setDensity('cards')" id="dens-cards" class="px-2 py-1 cursor-pointer">Cards</button>
+              <button onclick="setDensity('compact')" id="dens-compact" class="px-2 py-1 cursor-pointer">Compact</button>
+            </div>
+          </div>
+        </div>
+        <div id="entriesContainer" class="space-y-3"></div>
+      </section>
+
+      <!-- COLUMN 3: REAL LEAFLET MAP + SELECTED QUICK INSPECTOR -->
+      <section class="lg:col-span-4 xl:col-span-5 lg:sticky lg:top-[62px] space-y-3 min-w-0">
+        <div class="card rounded-xl overflow-hidden relative">
+          <div id="leafletMap" class="w-full h-[380px] lg:h-[470px]"></div>
+          <div class="px-3 py-2 border-t flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400" style="border-color:var(--border);">
+            <div class="flex items-center gap-3 flex-wrap">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-900 border border-slate-400"></span> Exact building</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-violet-600"></span> Approx zone</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full border border-dashed border-blue-400"></span> Bike radius</span>
+            </div>
+            <span>OpenStreetMap + OSRM routing</span>
+          </div>
+        </div>
+        <div id="quickInspector"></div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- Detail Modal -->
+  <div id="detailModal" class="fixed inset-0 z-[1000] hidden items-center justify-center p-3 sm:p-6" style="background:rgba(2,6,23,0.78); backdrop-filter:blur(4px);">
+    <div id="detailCard" class="card rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl"></div>
+  </div>
+
+  <!-- Full-Screen Photo Gallery Lightbox -->
+  <div id="galleryModal" class="fixed inset-0 z-[1100] hidden flex-col items-center justify-between p-4 sm:p-6 select-none" style="background:rgba(2,6,23,0.92); backdrop-filter:blur(6px);">
+    <!-- Populated dynamically -->
+  </div>
+
+  <!-- Posters Overlap Modal -->
+  <div id="postersModal" class="fixed inset-0 z-[1000] hidden items-center justify-center p-3 sm:p-6" style="background:rgba(2,6,23,0.75); backdrop-filter:blur(4px);">
+    <div id="postersCard" class="card rounded-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto shadow-2xl p-5 space-y-3 text-xs"></div>
+  </div>
+
+  <!-- Chrome Extension & Bookmarklet Modal -->
+  <div id="toolsModal" class="fixed inset-0 z-[1000] hidden items-center justify-center p-3 sm:p-6" style="background:rgba(2,6,23,0.75); backdrop-filter:blur(4px);">
+    <div class="card rounded-2xl w-full max-w-xl p-5 space-y-4 text-xs">
+      <div class="flex items-center justify-between border-b pb-2.5" style="border-color:var(--border);">
+        <h2 class="text-sm font-bold">Capture Tools — Chrome Extension & Bookmarklet</h2>
+        <button onclick="closeToolsModal()" class="w-7 h-7 rounded surface-2 cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-2">
+        <div class="font-semibold text-slate-200">1. Chrome Extension (Recommended — captures local photos!)</div>
+        <ol class="list-decimal pl-4 space-y-1 text-slate-400">
+          <li>Open <code class="text-blue-300">chrome://extensions</code> and enable <strong>Developer mode</strong>.</li>
+          <li>Click <strong>Load unpacked</strong> and select the <code class="text-blue-300">extension/</code> folder inside your project.</li>
+          <li>Open any Chiang Mai Facebook group, click the extension icon → <strong>Capture Visible Posts</strong> or <strong>Scroll & Capture</strong>.</li>
+        </ol>
+      </div>
+      <div class="space-y-2 pt-2 border-t" style="border-color:var(--border);">
+        <div class="font-semibold text-slate-200">2. Quick Bookmarklet (Zero install)</div>
+        <p class="text-slate-400">Drag this button to your bookmarks bar, then click it on any Facebook Group page to send visible posts to Rent Finder:</p>
+        <div class="flex items-center gap-2">
+          <a id="bookmarkletLink" href="#" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">📌 Capture to Rent Finder</a>
+          <button onclick="copyBookmarklet()" class="px-2.5 py-1.5 rounded-lg surface-2 cursor-pointer">Copy JS</button>
+        </div>
+      </div>
+      <div class="space-y-2 pt-2 border-t" style="border-color:var(--border);">
+        <div class="font-semibold text-slate-200">3. Headless CLI Commands (Zero Popups)</div>
+        <pre class="p-2.5 rounded-lg surface-2 text-slate-300 overflow-x-auto">npm run fb:scrape     # Scrape all 5 Chiang Mai short-term groups headlessly
+npm run extract       # Extract pending posts via Gemini CLI
+npm run eval          # Benchmark Gemini Flash vs Gemini 4 Neon gold set</pre>
+      </div>
+    </div>
+  </div>
+
+<script>
+const CURRENCY_META = {
+  THB: { symbol: '฿', code: 'THB' },
+  USD: { symbol: '$', code: 'USD' },
+  SGD: { symbol: 'S$', code: 'SGD' },
+  EUR: { symbol: '€', code: 'EUR' },
+  GBP: { symbol: '£', code: 'GBP' },
+  AUD: { symbol: 'A$', code: 'AUD' }
+};
+
+const AMENITY_CHIPS = [
+  { id: 'govElec', label: 'Gov Electric' },
+  { id: 'wifi', label: 'WiFi Included' },
+  { id: 'Pool', label: 'Pool' },
+  { id: 'Gym', label: 'Gym' },
+  { id: 'Washing Machine', label: 'Washer' },
+  { id: 'Kitchen', label: 'Kitchen' },
+  { id: 'Pet-Friendly', label: 'Pet OK' }
+];
+
+let APP_DATA = {
+  listings: [],
+  posters: [],
+  landmarks: { 'chiang-mai': [] },
+  fx: { rates: { THB: 1, USD: 0.0292, SGD: 0.0392, EUR: 0.0274, GBP: 0.0231, AUD: 0.0448 }, source: 'fallback' },
+  user_state: { saved: {}, hidden: {}, notes: {} }
+};
+
+const state = {
+  city: 'chiang-mai',
+  stay: '1m', // '1w' | '1m' | '1y'
+  currency: 'USD',
+  landmark: '4seas',
+  bikeMax: 25,
+  budgetThb: 70000, // 70000 = Any
+  postedSince: '',
+  beds: 'any',
+  strictStay: false,
+  hideDupes: true,
+  onlyPhotos: false,
+  amenities: new Set(),
+  triageView: 'all',
+  sort: 'bike',
+  density: 'cards',
+  selectedId: null,
+  photoIdx: {},
+  galleryId: null,
+  detailId: null
+};
+
+// Leaflet map instances
+let map = null;
+let markersLayer = null;
+let ringsLayer = null;
+
+function initMap() {
+  map = L.map('leafletMap', { zoomControl: true }).setView([18.795, 98.985], 12);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19
+  }).addTo(map);
+  ringsLayer = L.layerGroup().addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+}
+
+function fmtMoney(thb, compact = false) {
+  if (!thb) return 'N/A';
+  const rate = APP_DATA.fx?.rates?.[state.currency] || 1;
+  const sym = CURRENCY_META[state.currency]?.symbol || '฿';
+  const val = Math.round(thb * rate);
+  if (compact && state.currency === 'THB' && thb >= 1000) {
+    return `฿${(thb / 1000).toFixed(1).replace('.0', '')}k`;
+  }
+  return `${sym}${val.toLocaleString()}`;
+}
+
+function fmtSubThb(thb) {
+  if (!thb || state.currency === 'THB') return '';
+  return `฿${thb.toLocaleString()}`;
+}
+
+function photoUrl(ph) {
+  if (!ph?.local_path) return '';
+  if (ph.web_path) return ph.web_path;
+  return '/photos/' + ph.local_path.replace(/^data\/photos\//, '');
+}
+
+// Resolve best pricing tier for chosen stay toggle ('1w' | '1m' | '1y')
+function resolveTier(listing, stayKey = state.stay) {
+  const pricing = listing.extracted?.pricing;
+  const tiers = pricing?.tiers || [];
+  if (tiers.length === 0) {
+    return { price_thb: null, unit: '/mo', explicit: false, certainty: 'low', mismatch: true, note: 'Price not specified' };
+  }
+
+  const targetDays = stayKey === '1w' ? 7 : stayKey === '1m' ? 30 : 365;
+  const exactBucket = tiers.find((t) => t.duration_bucket === stayKey);
+  if (exactBucket) {
+    return {
+      ...exactBucket,
+      unitLabel: exactBucket.unit === 'week' ? '/wk' : exactBucket.unit === 'day' ? '/day' : '/mo',
+      mismatch: false
+    };
+  }
+  // Check range containment
+  const inRange = tiers.find((t) => targetDays >= (t.min_days || 1) && (!t.max_days || targetDays <= t.max_days));
+  if (inRange) {
+    return {
+      ...inRange,
+      unitLabel: inRange.unit === 'week' ? '/wk' : inRange.unit === 'day' ? '/day' : '/mo',
+      mismatch: false
+    };
+  }
+  // Fallback to shortest available tier & flag min-stay mismatch
+  const sorted = [...tiers].sort((a, b) => (a.min_days || 365) - (b.min_days || 365));
+  const shortest = sorted[0];
+  const minStayDays = pricing?.min_stay_days || shortest.min_days || 365;
+  return {
+    ...shortest,
+    unitLabel: shortest.unit === 'week' ? '/wk' : '/mo',
+    mismatch: targetDays < minStayDays
+  };
+}
+
+function certBadge(certainty, explicit) {
+  const c = certainty || 'low';
+  const cls = c === 'high' ? 'cert-high' : c === 'medium' ? 'cert-medium' : 'cert-low';
+  const label = explicit ? 'Explicit' : `Implied · ${c}`;
+  return `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium border ${cls}">${label}</span>`;
+}
+
+function relDate(iso) {
+  if (!iso) return 'Unknown';
+  const diffH = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 3600000));
+  if (diffH < 1) return 'Just now';
+  if (diffH < 24) return `${diffH}h ago`;
+  const d = Math.round(diffH / 24);
+  if (d <= 14) return `${d}d ago`;
+  return iso.slice(0, 10);
+}
+
+function getBikeInfo(l) {
+  return l.landmark_distances?.[state.landmark] || { bike_min: 99, road_km: 0, is_approx: true };
+}
+
+function getFiltered() {
+  const hidden = APP_DATA.user_state?.hidden || {};
+  const saved = APP_DATA.user_state?.saved || {};
+
+  const list = APP_DATA.listings.filter((l) => {
+    if (l.extracted?.post_type !== 'offering') return false;
+    if (hidden[l.id]) return false;
+    if (state.hideDupes && l.is_duplicate) return false;
+    if (state.onlyPhotos && (!l.photos || l.photos.length === 0)) return false;
+
+    const bike = getBikeInfo(l);
+    if (state.bikeMax < 45 && bike.bike_min > state.bikeMax) return false;
+
+    if (state.postedSince) {
+      const pDate = (l.posted_at_iso || l.scraped_at || '').slice(0, 10);
+      if (pDate && pDate < state.postedSince) return false;
+    }
+
+    if (state.beds !== 'any') {
+      const b = l.extracted?.bedrooms;
+      const target = Number(state.beds);
+      if (b === null || b === undefined) return false;
+      if (target === 3 ? b < 3 : b !== target) return false;
+    }
+
+    const tier = resolveTier(l);
+    if (state.strictStay && tier.mismatch) return false;
+    if (state.budgetThb < 70000 && tier.price_thb) {
+      const compareThb = tier.unit === 'week' ? tier.price_thb * 4 : tier.price_thb;
+      if (compareThb > state.budgetThb) return false;
+    }
+
+    if (state.triageView === 'saved' && !saved[l.id]) return false;
+
+    for (const req of state.amenities) {
+      if (req === 'govElec' && !l.extracted?.utilities?.electricity_is_gov_rate) return false;
+      else if (req === 'wifi' && !l.extracted?.utilities?.wifi_included) return false;
+      else if (req !== 'govElec' && req !== 'wifi' && !(l.extracted?.amenities || []).some((a) => a.toLowerCase().includes(req.toLowerCase()))) return false;
+    }
+    return true;
+  });
+
+  return list.sort((a, b) => {
+    if (state.sort === 'bike') return getBikeInfo(a).bike_min - getBikeInfo(b).bike_min;
+    if (state.sort === 'priceAsc') return (resolveTier(a).price_thb || 999999) - (resolveTier(b).price_thb || 999999);
+    if (state.sort === 'priceDesc') return (resolveTier(b).price_thb || 0) - (resolveTier(a).price_thb || 0);
+    return (b.posted_at_iso || '').localeCompare(a.posted_at_iso || '');
+  });
+}
+
+function updateMap(listings) {
+  if (!map) return;
+  markersLayer.clearLayers();
+  ringsLayer.clearLayers();
+
+  const landmarks = APP_DATA.landmarks[state.city] || [];
+  const lm = landmarks.find((x) => x.id === state.landmark) || landmarks[0];
+
+  if (lm) {
+    // Landmark pin
+    const lmIcon = L.divIcon({
+      className: '',
+      html: `<div class="rf-landmark-pin">★ ${lm.name}</div>`,
+      iconSize: [0, 0]
+    });
+    L.marker([lm.lat, lm.lng], { icon: lmIcon, zIndexOffset: 1000 }).addTo(markersLayer);
+
+    // Bike-time radius ring (approx ~26 km/h scooter -> ~340m/min radial after road tortuosity)
+    if (state.bikeMax < 45) {
+      L.circle([lm.lat, lm.lng], {
+        radius: state.bikeMax * 340,
+        color: '#3b82f6',
+        weight: 1.5,
+        dashArray: '6 5',
+        fillColor: '#3b82f6',
+        fillOpacity: 0.06
+      }).addTo(ringsLayer);
+    }
+  }
+
+  const saved = APP_DATA.user_state?.saved || {};
+
+  // Slightly jitter overlapping exact pins so stacked condos stay clickable
+  const coordCounts = new Map();
+  for (const l of listings) {
+    if (!l.geo) continue;
+    const key = `${l.geo.lat.toFixed(4)},${l.geo.lng.toFixed(4)}`;
+    const count = coordCounts.get(key) || 0;
+    coordCounts.set(key, count + 1);
+    const lat = l.geo.lat + (count > 0 ? (count % 2 === 0 ? 1 : -1) * 0.0012 * Math.ceil(count / 2) : 0);
+    const lng = l.geo.lng + (count > 0 ? (count % 3 === 0 ? -1 : 1) * 0.0012 * Math.ceil(count / 2) : 0);
+
+    const isSel = l.id === state.selectedId;
+    const isApprox = l.geo.precision !== 'exact';
+    const tier = resolveTier(l);
+
+    if (isApprox) {
+      L.circle([lat, lng], {
+        radius: l.geo.radius_m || 900,
+        color: '#8b5cf6',
+        weight: isSel ? 2.5 : 1.2,
+        dashArray: '5 4',
+        fillColor: '#8b5cf6',
+        fillOpacity: isSel ? 0.22 : 0.1
+      }).addTo(ringsLayer);
+    }
+
+    const classes = ['rf-price-pin'];
+    if (isSel) classes.push('selected');
+    else if (tier.mismatch) classes.push('mismatch');
+    else if (isApprox) classes.push('approx');
+
+    const pinIcon = L.divIcon({
+      className: '',
+      html: `<div class="${classes.join(' ')}">${isApprox ? '≈' : ''}${fmtMoney(tier.price_thb, true)}${saved[l.id] ? ' <span style="color:#f87171">♥</span>' : ''}</div>`,
+      iconSize: [0, 0]
+    });
+
+    const marker = L.marker([lat, lng], { icon: pinIcon, zIndexOffset: isSel ? 900 : 100 });
+    marker.on('click', () => {
+      state.selectedId = l.id;
+      render();
+      const cardEl = document.getElementById(`card-${l.id}`);
+      if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    marker.addTo(markersLayer);
+  }
+}
+
+function renderEntries(listings) {
+  const saved = APP_DATA.user_state?.saved || {};
+  const lm = (APP_DATA.landmarks[state.city] || []).find((x) => x.id === state.landmark) || { name: '4Seas' };
+
+  if (listings.length === 0) {
+    return `
+      <div class="card rounded-xl p-8 text-center text-xs space-y-2">
+        <div class="text-sm font-semibold">No rentals match these filters</div>
+        <p class="text-slate-400">Try unchecking "Hide min-stay mismatch", increasing bike time, or resetting filters.</p>
+        <button onclick="resetFilters()" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-medium cursor-pointer">Reset Filters</button>
+      </div>
+    `;
+  }
+
+  return listings.map((l) => {
+    const ex = l.extracted || {};
+    const tier = resolveTier(l);
+    const bike = getBikeInfo(l);
+    const isSel = l.id === state.selectedId;
+    const isSaved = Boolean(saved[l.id]);
+    const photos = l.photos || [];
+    const pIdx = (state.photoIdx[l.id] || 0) % Math.max(photos.length, 1);
+    const beds = ex.bedrooms === 0 ? 'Studio' : (ex.bedrooms != null ? `${ex.bedrooms} BR` : '? BR');
+    const baths = ex.bathrooms != null ? `${ex.bathrooms} BA` : '';
+    const sqm = ex.size_sqm ? `${ex.size_sqm}m²` : '';
+    const subThb = fmtSubThb(tier.price_thb);
+    const bikeStr = bike.is_approx ? `~${bike.bike_min_low}–${bike.bike_min_high}m` : `${bike.bike_min}m`;
+    const areaLabel = ex.location?.neighborhood || l.geo?.matched_area || 'Chiang Mai';
+
+    if (state.density === 'compact') {
+      return `
+        <article id="card-${l.id}" onmouseenter="highlightOnMap('${l.id}')"
+          class="p-2.5 rounded-xl card transition flex items-center justify-between gap-3 text-xs ${isSel ? 'ring-2 ring-blue-500 border-blue-500' : 'hover:border-blue-500/60'}">
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <div onclick="event.stopPropagation(); ${photos.length ? `openGallery('${l.id}', 0)` : `openDetail('${l.id}')`}"
+              class="w-16 h-12 rounded-lg overflow-hidden shrink-0 surface-2 flex items-center justify-center text-slate-500 cursor-zoom-in">
+              ${photos[0] ? `<img src="${photoUrl(photos[0])}" class="w-full h-full object-cover" loading="lazy" />` : 'No img'}
+            </div>
+            <div onclick="openDetail('${l.id}')" class="min-w-0 flex-1 cursor-pointer">
+              <div class="font-semibold truncate flex items-center gap-1 hover:text-blue-300">
+                ${isSaved ? '<span class="text-red-400">♥</span>' : ''}
+                ${ex.title_en || 'Untitled listing'}
+              </div>
+              <div class="text-slate-400 truncate">
+                ${areaLabel} · 🛵 ${bikeStr} · ${[beds, baths, sqm].filter(Boolean).join(' ')} · ${relDate(l.posted_at_iso)}
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <div onclick="openDetail('${l.id}')" class="text-right cursor-pointer">
+              <div class="font-bold tabular-nums">${fmtMoney(tier.price_thb)}${tier.unitLabel || ''}</div>
+              ${tier.mismatch ? `<span class="text-red-400 text-[11px]">Min ${ex.pricing?.min_stay_label || '?'}</span>` : certBadge(tier.certainty, tier.explicit)}
+            </div>
+            <a href="${l.post_url}" target="_blank" rel="noopener" class="text-blue-400 hover:underline px-1">FB ↗</a>
+          </div>
+        </article>
+      `;
+    }
+
+    return `
+      <article id="card-${l.id}" onmouseenter="highlightOnMap('${l.id}')"
+        class="rounded-xl card overflow-hidden transition ${isSel ? 'ring-2 ring-blue-500 border-blue-500' : 'hover:border-blue-500/60'}">
+        <!-- Horizontally Scrollable / Swipeable Photo Strip (click opens full gallery) -->
+        <div class="relative h-52 bg-slate-900 overflow-hidden group">
+          ${photos.length > 0 ? `
+            <div id="strip-${l.id}"
+              onscroll="onStripScroll('${l.id}', this)"
+              class="photo-strip flex w-full h-full overflow-x-auto snap-x snap-mandatory cursor-zoom-in">
+              ${photos.map((ph, idx) => `
+                <div onclick="openGallery('${l.id}', ${idx})" class="w-full h-full shrink-0 snap-center relative">
+                  <img src="${photoUrl(ph)}" class="w-full h-full object-cover" loading="lazy" draggable="false" />
+                </div>
+              `).join('')}
+            </div>
+            ${photos.length > 1 ? `
+              <button onclick="event.stopPropagation(); scrollCardPhoto('${l.id}', -1)" class="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/65 hover:bg-black/85 text-white text-sm cursor-pointer opacity-80 group-hover:opacity-100">‹</button>
+              <button onclick="event.stopPropagation(); scrollCardPhoto('${l.id}', 1)" class="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/65 hover:bg-black/85 text-white text-sm cursor-pointer opacity-80 group-hover:opacity-100">›</button>
+              <span id="counter-${l.id}" class="pointer-events-none absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/75 text-white text-[11px]">${pIdx + 1}/${photos.length} · swipe ⇄</span>
+            ` : ''}
+          ` : `<div onclick="openDetail('${l.id}')" class="w-full h-full flex items-center justify-center text-xs text-slate-500 cursor-pointer">No photos in original Facebook post</div>`}
+
+          <div class="pointer-events-none absolute top-2 left-2 flex items-center gap-1.5 flex-wrap">
+            <span class="px-2 py-0.5 rounded-full bg-black/75 text-white text-xs font-medium">🛵 ${bikeStr} to ${lm.name}</span>
+            ${l.geo?.precision !== 'exact' ? '<span class="px-2 py-0.5 rounded-full bg-violet-700/90 text-white text-[11px]">Approx</span>' : ''}
+            ${l.is_duplicate ? '<span class="px-2 py-0.5 rounded-full bg-amber-700/90 text-white text-[11px]">Dupe</span>' : ''}
+          </div>
+          <span class="pointer-events-none absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/75 text-slate-200 text-[11px]">${relDate(l.posted_at_iso)}</span>
+        </div>
+
+        <!-- Card Text Body (click anywhere here opens full details) -->
+        <div onclick="openDetail('${l.id}')" class="p-3.5 space-y-2.5 text-xs cursor-pointer hover:bg-slate-800/30 transition">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="text-sm font-semibold leading-snug text-slate-100 hover:text-blue-300">${ex.title_en || 'Chiang Mai Rental'}</h3>
+              <div class="text-slate-400 mt-0.5">${areaLabel} · ${[beds, baths, sqm].filter(Boolean).join(' · ')}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-base font-bold tabular-nums">${fmtMoney(tier.price_thb)}<span class="text-xs font-normal text-slate-400">${tier.unitLabel || ''}</span></div>
+              ${subThb ? `<div class="text-slate-400 tabular-nums text-[11px]">${subThb}${tier.unitLabel || ''}</div>` : ''}
+              <div class="mt-0.5">${certBadge(tier.certainty, tier.explicit)}</div>
+            </div>
+          </div>
+
+          ${tier.mismatch ? `
+            <div class="px-2.5 py-1.5 rounded-lg border cert-low text-[11px]">
+              Min stay: <strong>${ex.pricing?.min_stay_label || 'Longer'}</strong> (${ex.pricing?.min_stay_certainty || 'low'} cert.) — showing lowest available tier
+            </div>` : ''}
+
+          <!-- Utilities & Top Amenities -->
+          <div class="flex flex-wrap gap-1.5 text-[11px]">
+            ${ex.utilities?.electricity ? `<span class="px-2 py-0.5 rounded surface-2">⚡ ${ex.utilities.electricity}</span>` : ''}
+            ${ex.utilities?.wifi ? `<span class="px-2 py-0.5 rounded surface-2">📶 ${ex.utilities.wifi}</span>` : ''}
+            ${ex.utilities?.deposit ? `<span class="px-2 py-0.5 rounded surface-2">🔑 Dep: ${ex.utilities.deposit}</span>` : ''}
+            ${(ex.amenities || []).slice(0, 3).map((a) => `<span class="px-2 py-0.5 rounded surface-2 text-slate-300">${a}</span>`).join('')}
+          </div>
+
+          ${ex.key_bullets?.[0] ? `<p class="text-slate-400 line-clamp-2">• ${ex.key_bullets[0]}${ex.key_bullets[1] ? ' · ' + ex.key_bullets[1] : ''}</p>` : ''}
+
+          <!-- Footer Actions -->
+          <div class="flex items-center justify-between gap-2 pt-2 border-t" style="border-color:var(--border);">
+            <div class="flex items-center gap-1.5">
+              <button onclick="event.stopPropagation(); toggleSave('${l.id}')"
+                class="px-2.5 py-1 rounded-lg border cursor-pointer transition ${isSaved ? 'pill-active' : 'border-slate-700 bg-slate-900 hover:border-blue-500'}">
+                ${isSaved ? '♥ Saved' : '♡ Save'}
+              </button>
+              <button onclick="event.stopPropagation(); hideListing('${l.id}')"
+                class="px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-400 hover:text-red-400 cursor-pointer">
+                ✕ Hide
+              </button>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <a href="${l.post_url}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="text-blue-400 hover:underline font-medium">FB Post ↗</a>
+              <button onclick="event.stopPropagation(); openDetail('${l.id}')" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium cursor-pointer">Details</button>
+            </div>
+          </div>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+function renderQuickInspector(listings) {
+  const sel = listings.find((l) => l.id === state.selectedId) || listings[0];
+  if (!sel) {
+    return `<div class="card rounded-xl p-4 text-xs text-slate-400">Select a listing to compare stay tiers and open raw details.</div>`;
+  }
+  const ex = sel.extracted || {};
+  const bike = getBikeInfo(sel);
+  const lm = (APP_DATA.landmarks[state.city] || []).find((x) => x.id === state.landmark) || { name: '4Seas' };
+  const posterStat = (APP_DATA.posters || []).find((p) => p.poster_id === sel.poster?.id);
+
+  return `
+    <div class="card rounded-xl p-3.5 space-y-3 text-xs">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="font-semibold text-sm truncate">${ex.title_en}</div>
+          <div class="text-slate-400">
+            ${ex.location?.neighborhood || sel.geo?.matched_area || 'Chiang Mai'} ·
+            🛵 ${bike.is_approx ? `~${bike.bike_min_low}–${bike.bike_min_high}m` : `${bike.bike_min}m`} (${bike.road_km} km road) to ${lm.name}
+          </div>
+          <div class="text-slate-500 mt-0.5">
+            Poster: <span class="text-slate-300">${sel.poster?.name || 'Unknown'}</span>
+            ${posterStat && posterStat.post_count > 1 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-900/50 text-amber-300 border border-amber-700/50">${posterStat.post_count} posts / ${posterStat.groups.length} grp</span>` : ''}
+          </div>
+        </div>
+      </div>
+
+      <!-- 1 week / 1 month / 1 year comparison -->
+      <div class="grid grid-cols-3 gap-1.5">
+        ${['1w', '1m', '1y'].map((k) => {
+          const t = resolveTier(sel, k);
+          const label = k === '1w' ? '1 week' : k === '1m' ? '1 month' : '1 year';
+          const active = k === state.stay;
+          const ok = !t.mismatch && t.price_thb;
+          return `
+            <div onclick="setStay('${k}')" class="p-2 rounded-lg border cursor-pointer transition ${active ? 'border-blue-500 bg-blue-500/15' : 'border-slate-700/80 bg-slate-900/70'}">
+              <div class="text-slate-400 flex items-center justify-between text-[11px]">
+                <span>${label}</span>
+                ${ok ? `<span class="w-1.5 h-1.5 rounded-full ${t.certainty==='high'?'bg-emerald-400':t.certainty==='medium'?'bg-amber-400':'bg-red-400'}"></span>` : ''}
+              </div>
+              <div class="font-bold tabular-nums mt-0.5">${ok ? `${fmtMoney(t.price_thb)}${t.unitLabel}` : 'N/A'}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <a href="${sel.post_url}" target="_blank" rel="noopener" class="text-blue-400 hover:underline font-medium">Open Original Facebook Post ↗</a>
+        <button onclick="openDetail('${sel.id}')" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium cursor-pointer">
+          Photos, Utils & Raw Post
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function openDetail(id) {
+  const l = APP_DATA.listings.find((x) => x.id === id);
+  if (!l) return;
+  state.selectedId = id;
+  state.detailId = id;
+  render();
+  const ex = l.extracted || {};
+  const photos = l.photos || [];
+  const pIdx = (state.photoIdx[l.id] || 0) % Math.max(photos.length, 1);
+  const saved = Boolean(APP_DATA.user_state?.saved?.[l.id]);
+  const note = APP_DATA.user_state?.notes?.[l.id] || '';
+  const bike = getBikeInfo(l);
+  const lm = (APP_DATA.landmarks[state.city] || []).find((x) => x.id === state.landmark) || { name: '4Seas' };
+  const posterStat = (APP_DATA.posters || []).find((p) => p.poster_id === l.poster?.id);
+
+  document.getElementById('detailCard').innerHTML = `
+    <div class="sticky top-0 z-10 px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3" style="background:var(--surface); border-color:var(--border);">
+      <div class="min-w-0">
+        <h2 class="text-base font-bold">${ex.title_en}</h2>
+        <div class="text-xs text-slate-400">${ex.location?.building_name || ex.location?.neighborhood || 'Chiang Mai'} · Posted ${relDate(l.posted_at_iso)} (${l.date_source}) · ${l.group_name}</div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="toggleSave('${l.id}').then(() => openDetail('${l.id}'))" class="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${saved ? 'pill-active' : 'border-slate-700'}">
+          ${saved ? '♥ Saved' : '♡ Save'}
+        </button>
+        <a href="${l.post_url}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">
+          Open Original Facebook Post ↗
+        </a>
+        <button onclick="closeDetail()" class="w-8 h-8 rounded-lg surface-2 cursor-pointer">✕</button>
+      </div>
+    </div>
+
+    <div class="p-5 space-y-5 text-xs">
+      <!-- Local Photos Lightbox -->
+      ${photos.length > 0 ? `
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div class="md:col-span-8 relative h-72 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center cursor-zoom-in" onwheel="handleLightboxWheel(event)" onclick="openGallery('${l.id}', ${pIdx})">
+            <img src="${photoUrl(photos[pIdx])}" class="max-h-full max-w-full object-contain" />
+            ${photos.length > 1 ? `
+              <button onclick="cyclePhoto('${l.id}', -1); openDetail('${l.id}')" class="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/70 text-white cursor-pointer">‹</button>
+              <button onclick="cyclePhoto('${l.id}', 1); openDetail('${l.id}')" class="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/70 text-white cursor-pointer">›</button>
+            ` : ''}
+            <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/75 text-slate-200">${pIdx + 1}/${photos.length} · Saved locally</span>
+          </div>
+          <div class="md:col-span-4 grid grid-cols-2 gap-2 content-start">
+            ${photos.map((ph, i) => `
+              <div onclick="state.photoIdx['${l.id}']=${i}; openDetail('${l.id}')"
+                class="h-32 rounded-lg overflow-hidden border cursor-pointer ${i === pIdx ? 'border-blue-500 ring-2 ring-blue-500' : 'border-slate-700 opacity-75 hover:opacity-100'}">
+                <img src="${photoUrl(ph)}" class="w-full h-full object-cover" />
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : `<div class="p-4 rounded-xl surface-2 text-slate-400">No photos attached in this Facebook post.</div>`}
+
+      <!-- Pricing Tiers Table -->
+      <div class="rounded-xl border overflow-hidden" style="border-color:var(--border);">
+        <div class="px-4 py-2.5 surface-2 flex items-center justify-between">
+          <span class="font-semibold">Pricing by Agreement Length (${state.currency} & THB)</span>
+          <span class="text-slate-400">Min stay: <strong>${ex.pricing?.min_stay_label || 'Unknown'}</strong> (${ex.pricing?.min_stay_explicit ? 'Explicit' : 'Implied'} · ${ex.pricing?.min_stay_certainty || 'low'})</span>
+        </div>
+        <div class="divide-y divide-slate-800">
+          ${(ex.pricing?.tiers || []).map((t) => `
+            <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <span class="font-semibold uppercase min-w-[44px]">${t.duration_bucket}</span>
+              <span class="text-slate-400 flex-1 min-w-[200px]">${t.note || ''}</span>
+              <div class="flex items-center gap-2 shrink-0">
+                ${certBadge(t.certainty, t.explicit)}
+                <span class="text-sm font-bold tabular-nums">${fmtMoney(t.price_thb)}/${t.unit === 'week' ? 'wk' : 'mo'}</span>
+                ${fmtSubThb(t.price_thb) ? `<span class="text-slate-400 tabular-nums">(${fmtSubThb(t.price_thb)})</span>` : ''}
+              </div>
+            </div>
+          `).join('') || '<div class="p-3 text-slate-400">No price tiers extracted.</div>'}
+        </div>
+      </div>
+
+      <!-- Metrics Grid -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="p-3 rounded-xl surface-2">
+          <div class="text-slate-400">Bike to ${lm.name}</div>
+          <div class="text-sm font-bold mt-0.5">🛵 ${bike.is_approx ? `~${bike.bike_min_low}–${bike.bike_min_high} min` : `${bike.bike_min} min`}</div>
+          <div class="text-slate-400">${bike.road_km} km road (${bike.source})</div>
+        </div>
+        <div class="p-3 rounded-xl surface-2">
+          <div class="text-slate-400">Specs</div>
+          <div class="text-sm font-bold mt-0.5">${ex.bedrooms === 0 ? 'Studio' : `${ex.bedrooms ?? '?'} BR`} · ${ex.bathrooms ?? '?'} BA</div>
+          <div class="text-slate-400">${ex.size_sqm ? `${ex.size_sqm} m²` : 'Size n/a'}${ex.floor ? ` · ${ex.floor}` : ''}</div>
+        </div>
+        <div class="p-3 rounded-xl surface-2">
+          <div class="text-slate-400">Utilities</div>
+          <div class="text-sm font-bold mt-0.5">⚡ ${ex.utilities?.electricity || 'Not listed'}</div>
+          <div class="text-slate-400">💧 ${ex.utilities?.water || 'n/a'} · 📶 ${ex.utilities?.wifi || 'n/a'}</div>
+        </div>
+        <div class="p-3 rounded-xl surface-2">
+          <div class="text-slate-400">Deposit & Common Fee</div>
+          <div class="text-sm font-bold mt-0.5">${ex.utilities?.deposit || 'Not listed'}</div>
+          <div class="text-slate-400">Common: ${ex.utilities?.common_fee || 'n/a'}</div>
+        </div>
+      </div>
+
+      <!-- Bullets & Amenities + Poster -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="p-4 rounded-xl surface-2 space-y-2">
+          <div class="font-semibold text-sm">Translated Key Points</div>
+          <ul class="list-disc pl-4 space-y-1.5 text-slate-200">
+            ${(ex.key_bullets || []).map((b) => `<li>${b}</li>`).join('')}
+          </ul>
+          ${ex.translation_en ? `<p class="pt-2 border-t border-slate-700 text-slate-400 leading-relaxed">${ex.translation_en}</p>` : ''}
+        </div>
+        <div class="p-4 rounded-xl surface-2 space-y-3">
+          <div>
+            <div class="font-semibold text-sm mb-1.5">Amenities</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${(ex.amenities || []).map((a) => `<span class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700">${a}</span>`).join('') || '<span class="text-slate-500">None extracted</span>'}
+            </div>
+          </div>
+          <div class="pt-2 border-t border-slate-700 space-y-1">
+            <div class="font-semibold">Poster & Overlap Tracking</div>
+            <div class="text-slate-300">
+              ${l.poster?.name || 'Unknown'} <span class="text-slate-500 font-mono">(${l.poster?.id || '?'})</span>
+              ${l.poster?.profile_url ? `<a href="${l.poster.profile_url}" target="_blank" rel="noopener" class="text-blue-400 hover:underline ml-1">Profile ↗</a>` : ''}
+            </div>
+            ${posterStat ? `<div class="text-slate-400">${posterStat.post_count} post(s) across ${posterStat.groups.length} group(s)</div>` : ''}
+            <div class="text-slate-300">Contact: <span class="font-mono">${ex.contact || 'See FB Post'}</span></div>
+          </div>
+          <div class="pt-2 border-t border-slate-700">
+            <label class="font-semibold block mb-1">My Notes</label>
+            <textarea id="noteInput" rows="2" onchange="saveNote('${l.id}', this.value)" placeholder="e.g. Messaged on Line, viewing Tuesday..."
+              class="w-full p-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100">${note}</textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Raw Facebook Post -->
+      <details class="rounded-xl border border-slate-700 bg-slate-900/60">
+        <summary class="px-4 py-2.5 font-semibold cursor-pointer select-none flex items-center justify-between">
+          <span>Raw Scraped Facebook Post (Original Text & Metadata)</span>
+          <span class="text-slate-400 font-normal">Model: ${l.extraction_meta?.model || 'unknown'}</span>
+        </summary>
+        <div class="px-4 pb-4 pt-2 border-t border-slate-800 space-y-2">
+          <pre class="whitespace-pre-wrap font-sans leading-relaxed bg-slate-950 p-3 rounded-lg border border-slate-800 text-slate-200">${l.raw_text}</pre>
+        </div>
+      </details>
+    </div>
+  `;
+  const modal = document.getElementById('detailModal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeDetail() {
+  state.detailId = null;
+  const modal = document.getElementById('detailModal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+// Full-Screen Photo Gallery Lightbox (supports trackpad horizontal scroll + left/right arrow keys)
+let lastWheelNav = 0;
+function handleLightboxWheel(e) {
+  const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+  if (Math.abs(dx) < 18) return;
+  e.preventDefault();
+  const now = Date.now();
+  if (now - lastWheelNav < 280) return;
+  lastWheelNav = now;
+  const targetId = state.galleryId || state.detailId;
+  if (!targetId) return;
+  stepGalleryPhoto(targetId, dx > 0 ? 1 : -1);
+}
+
+function stepGalleryPhoto(id, delta) {
+  const l = APP_DATA.listings.find((x) => x.id === id);
+  if (!l || !l.photos?.length) return;
+  state.photoIdx[id] = ((state.photoIdx[id] || 0) + delta + l.photos.length) % l.photos.length;
+  if (state.galleryId === id) renderGallery();
+  if (state.detailId === id) openDetail(id);
+}
+
+function openGallery(id, startIdx = null) {
+  const l = APP_DATA.listings.find((x) => x.id === id);
+  if (!l || !l.photos?.length) { openDetail(id); return; }
+  state.selectedId = id;
+  state.galleryId = id;
+  if (startIdx !== null) state.photoIdx[id] = startIdx;
+  renderGallery();
+  const m = document.getElementById('galleryModal');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+}
+
+function renderGallery() {
+  const l = APP_DATA.listings.find((x) => x.id === state.galleryId);
+  if (!l) return;
+  const photos = l.photos || [];
+  const pIdx = (state.photoIdx[l.id] || 0) % Math.max(photos.length, 1);
+  const ex = l.extracted || {};
+
+  document.getElementById('galleryModal').innerHTML = `
+    <!-- Top bar -->
+    <div class="w-full max-w-5xl flex items-center justify-between gap-3 text-xs">
+      <div class="min-w-0">
+        <div class="text-sm font-bold text-white truncate">${ex.title_en || 'Listing Photos'}</div>
+        <div class="text-slate-400">Photo ${pIdx + 1} of ${photos.length} · Scroll left/right or press ← → keys</div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="closeGallery(); openDetail('${l.id}')" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium cursor-pointer">Full Details</button>
+        <a href="${l.post_url}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg surface-2 text-slate-200 hover:border-blue-500">FB Post ↗</a>
+        <button onclick="closeGallery()" class="w-8 h-8 rounded-lg surface-2 text-white cursor-pointer">✕</button>
+      </div>
+    </div>
+
+    <!-- Main Image -->
+    <div class="flex-1 w-full max-w-5xl flex items-center justify-center relative my-3 min-h-0" onwheel="handleLightboxWheel(event)">
+      ${photos.length > 1 ? `<button onclick="stepGalleryPhoto('${l.id}', -1)" class="absolute left-1 sm:left-3 z-10 w-10 h-10 rounded-full bg-black/70 hover:bg-black text-white text-xl cursor-pointer">‹</button>` : ''}
+      <img src="${photoUrl(photos[pIdx])}" class="max-h-[72vh] max-w-full object-contain rounded-xl shadow-2xl" />
+      ${photos.length > 1 ? `<button onclick="stepGalleryPhoto('${l.id}', 1)" class="absolute right-1 sm:right-3 z-10 w-10 h-10 rounded-full bg-black/70 hover:bg-black text-white text-xl cursor-pointer">›</button>` : ''}
+    </div>
+
+    <!-- Thumbnail strip -->
+    <div class="w-full max-w-4xl flex items-center justify-center gap-2 overflow-x-auto pb-1">
+      ${photos.map((ph, i) => `
+        <img onclick="state.photoIdx['${l.id}']=${i}; renderGallery()" src="${photoUrl(ph)}"
+          class="h-16 w-24 object-cover rounded-lg border-2 cursor-pointer shrink-0 transition ${i === pIdx ? 'border-blue-500 opacity-100 scale-105' : 'border-slate-700 opacity-55 hover:opacity-90'}" />
+      `).join('')}
+    </div>
+  `;
+}
+
+function closeGallery() {
+  state.galleryId = null;
+  const m = document.getElementById('galleryModal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+
+function scrollCardPhoto(id, delta) {
+  const strip = document.getElementById(`strip-${id}`);
+  const l = APP_DATA.listings.find((x) => x.id === id);
+  if (!strip || !l?.photos?.length) return;
+  const cur = Math.round(strip.scrollLeft / Math.max(strip.clientWidth, 1));
+  const next = (cur + delta + l.photos.length) % l.photos.length;
+  state.photoIdx[id] = next;
+  strip.scrollTo({ left: next * strip.clientWidth, behavior: 'smooth' });
+  const counter = document.getElementById(`counter-${id}`);
+  if (counter) counter.textContent = `${next + 1}/${l.photos.length} · swipe ⇄`;
+}
+
+function onStripScroll(id, el) {
+  const l = APP_DATA.listings.find((x) => x.id === id);
+  if (!l?.photos?.length) return;
+  const idx = Math.round(el.scrollLeft / Math.max(el.clientWidth, 1));
+  state.photoIdx[id] = idx;
+  const counter = document.getElementById(`counter-${id}`);
+  if (counter) counter.textContent = `${idx + 1}/${l.photos.length} · swipe ⇄`;
+}
+
+function highlightOnMap(id) {
+  if (state.selectedId === id) return;
+  state.selectedId = id;
+  const listings = getFiltered();
+  document.getElementById('quickInspector').innerHTML = renderQuickInspector(listings);
+  updateMap(listings);
+}
+
+function openPostersModal() {
+  const rows = (APP_DATA.posters || []).map((p) => `
+    <tr class="border-b border-slate-800">
+      <td class="py-2 pr-3 font-medium">
+        ${p.name}
+        ${p.cross_group_poster ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-900/50 text-amber-300 text-[11px]">Cross-group</span>' : ''}
+      </td>
+      <td class="py-2 pr-3 font-mono text-slate-400">${p.poster_id}</td>
+      <td class="py-2 pr-3 text-center">${p.post_count}</td>
+      <td class="py-2 pr-3 text-center">${p.unique_listing_count}</td>
+      <td class="py-2 pr-3 text-slate-400">${p.groups.length} group(s)</td>
+      <td class="py-2 text-right">${p.profile_url ? `<a href="${p.profile_url}" target="_blank" class="text-blue-400 hover:underline">Profile ↗</a>` : '—'}</td>
+    </tr>
+  `).join('');
+
+  document.getElementById('postersCard').innerHTML = `
+    <div class="flex items-center justify-between border-b pb-2.5" style="border-color:var(--border);">
+      <h2 class="text-sm font-bold">Tracked Posters & Cross-Group Overlap (${APP_DATA.posters.length})</h2>
+      <button onclick="closePostersModal()" class="w-7 h-7 rounded surface-2 cursor-pointer">✕</button>
+    </div>
+    <p class="text-slate-400">Tracks poster IDs across Chiang Mai Facebook groups so you can spot active agents vs. direct owners and cross-posted duplicates.</p>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead class="text-slate-400 border-b border-slate-700">
+          <tr><th class="py-1.5">Poster</th><th>ID</th><th class="text-center">Posts</th><th class="text-center">Unique</th><th>Groups</th><th class="text-right">Link</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  `;
+  const m = document.getElementById('postersModal');
+  m.classList.remove('hidden'); m.classList.add('flex');
+}
+function closePostersModal() {
+  const m = document.getElementById('postersModal');
+  m.classList.add('hidden'); m.classList.remove('flex');
+}
+
+const BOOKMARKLET_CODE = `javascript:(async()=>{const f=document.querySelector('div[role="feed"]');if(!f){alert('Open a Facebook Group feed first');return;}const m=location.pathname.match(/\\/groups\\/([^\\/?#]+)/);const gs=m?m[1]:'unknown';const posts=[];for(const c of Array.from(f.children).slice(0,15)){if((c.innerText||'').length<80)continue;const msgs=Array.from(c.querySelectorAll('[data-ad-preview="message"],[data-ad-rendering-role="story_message"]')).map(e=>e.innerText.trim()).filter(Boolean);if(!msgs.length)continue;const u=c.querySelector('a[href*="/user/"],a[href*="profile.php"]');const pl=c.querySelector('a[href*="/posts/"],a[href*="/permalink/"],a[href*="/commerce/listing/"]');posts.push({post_url:pl?pl.href:location.href,group_slug:gs,group_name:document.title,poster_name:u?(u.innerText||'Unknown').trim():'Unknown',poster_profile_url:u?u.href:null,raw_text:[...new Set(msgs)].join('\\n'),photos:[]});}const r=await fetch('http://localhost:3456/api/ingest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({posts,auto_extract:true})});const j=await r.json();alert('Rent Finder captured '+j.added+' new ('+j.updated+' updated) posts!');})();`;
+
+function openToolsModal() {
+  document.getElementById('bookmarkletLink').href = BOOKMARKLET_CODE;
+  const m = document.getElementById('toolsModal');
+  m.classList.remove('hidden'); m.classList.add('flex');
+}
+function closeToolsModal() {
+  const m = document.getElementById('toolsModal');
+  m.classList.add('hidden'); m.classList.remove('flex');
+}
+function copyBookmarklet() {
+  navigator.clipboard.writeText(BOOKMARKLET_CODE);
+  alert('Bookmarklet copied! Create a new Chrome bookmark and paste this as the URL.');
+}
+
+let IS_STATIC_MODE = false;
+const LS_KEY = 'rent_finder_user_state_v1';
+
+function loadLocalUserState(fallback) {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return fallback || { saved: {}, hidden: {}, notes: {} };
+}
+
+function saveLocalUserState(st) {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(st)); } catch {}
+}
+
+// Persistent user actions (server API locally, localStorage on static deploy)
+async function postUserState(payload) {
+  if (IS_STATIC_MODE) {
+    const st = APP_DATA.user_state || { saved: {}, hidden: {}, notes: {} };
+    if (payload.action === 'toggle_save' && payload.id) {
+      if (st.saved[payload.id]) delete st.saved[payload.id];
+      else st.saved[payload.id] = new Date().toISOString();
+    } else if (payload.action === 'hide' && payload.id) {
+      st.hidden[payload.id] = new Date().toISOString();
+    } else if (payload.action === 'unhide' && payload.id) {
+      delete st.hidden[payload.id];
+    } else if (payload.action === 'restore_hidden') {
+      st.hidden = {};
+    } else if (payload.action === 'note' && payload.id) {
+      st.notes[payload.id] = String(payload.note || '');
+    }
+    APP_DATA.user_state = st;
+    saveLocalUserState(st);
+    render();
+    return;
+  }
+  const resp = await fetch('/api/user-state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const json = await resp.json();
+  if (json.user_state) APP_DATA.user_state = json.user_state;
+  render();
+}
+
+async function toggleSave(id) { await postUserState({ action: 'toggle_save', id }); }
+async function hideListing(id) { await postUserState({ action: 'hide', id }); }
+async function restoreHidden() { await postUserState({ action: 'restore_hidden' }); }
+async function saveNote(id, note) { await postUserState({ action: 'note', id, note }); }
+
+// UI Controls
+function setStay(s) { state.stay = s; render(); }
+function setCurrency(c) { state.currency = c; render(); }
+function setLandmark(lm) { state.landmark = lm; render(); }
+function setBikeMax(v) { state.bikeMax = Number(v); document.getElementById('bikeRange').value = state.bikeMax; render(); }
+function setBudgetThb(v) { state.budgetThb = Number(v); render(); }
+function setPostedSince(v) { state.postedSince = v; document.getElementById('postedDateInput').value = v; render(); }
+function setQuickDate(days) {
+  const dt = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+  setPostedSince(dt);
+}
+function setBeds(b) { state.beds = b; render(); }
+function toggleStrictStay(v) { state.strictStay = v; render(); }
+function toggleHideDupes(v) { state.hideDupes = v; render(); }
+function toggleOnlyPhotos(v) { state.onlyPhotos = v; render(); }
+function setTriageView(v) { state.triageView = v; render(); }
+function setSort(v) { state.sort = v; render(); }
+function setDensity(d) { state.density = d; render(); }
+function selectListing(id) { state.selectedId = id; render(); }
+function toggleMobileFilters() { document.getElementById('filterSidebar').classList.toggle('hidden'); }
+function toggleAmenity(id) {
+  if (state.amenities.has(id)) state.amenities.delete(id);
+  else state.amenities.add(id);
+  render();
+}
+function cyclePhoto(id, delta) {
+  const l = APP_DATA.listings.find((x) => x.id === id);
+  if (!l || !l.photos?.length) return;
+  state.photoIdx[id] = ((state.photoIdx[id] || 0) + delta + l.photos.length) % l.photos.length;
+  render();
+}
+function resetFilters() {
+  state.stay = '1m';
+  state.landmark = '4seas';
+  state.bikeMax = 25;
+  state.budgetThb = 70000;
+  state.postedSince = '';
+  state.beds = 'any';
+  state.strictStay = false;
+  state.hideDupes = true;
+  state.onlyPhotos = false;
+  state.amenities.clear();
+  state.triageView = 'all';
+  document.getElementById('bikeRange').value = 25;
+  document.getElementById('budgetRange').value = 70000;
+  document.getElementById('postedDateInput').value = '';
+  document.getElementById('strictStayToggle').checked = false;
+  document.getElementById('hideDupesToggle').checked = true;
+  document.getElementById('onlyWithPhotosToggle').checked = false;
+  render();
+}
+
+function render() {
+  document.querySelectorAll('.stay-btn').forEach((btn) => {
+    btn.className = btn.dataset.stay === state.stay
+      ? 'stay-btn px-2.5 py-1 rounded-md cursor-pointer transition font-semibold pill-active'
+      : 'stay-btn px-2.5 py-1 rounded-md cursor-pointer transition text-slate-400 hover:text-white';
+  });
+  document.querySelectorAll('.stay-side-btn').forEach((btn) => {
+    btn.className = btn.dataset.staySide === state.stay
+      ? 'stay-side-btn py-1.5 rounded-lg border cursor-pointer font-semibold pill-active'
+      : 'stay-side-btn py-1.5 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer';
+  });
+  document.querySelectorAll('.beds-btn').forEach((btn) => {
+    btn.className = btn.dataset.beds === state.beds
+      ? 'beds-btn py-1 rounded border cursor-pointer font-semibold pill-active'
+      : 'beds-btn py-1 rounded border border-slate-700 bg-slate-900 cursor-pointer';
+  });
+
+  document.getElementById('amenityChips').innerHTML = AMENITY_CHIPS.map((a) => {
+    const on = state.amenities.has(a.id);
+    return `<button onclick="toggleAmenity('${a.id}')" class="px-2 py-1 rounded-full border cursor-pointer transition ${on ? 'pill-active' : 'border-slate-700 bg-slate-900 text-slate-300'}">${a.label}</button>`;
+  }).join('');
+
+  document.getElementById('bikeReadout').textContent = state.bikeMax >= 45 ? 'Any' : `≤ ${state.bikeMax} min`;
+  const unit = state.stay === '1w' ? '/wk' : '/mo';
+  document.getElementById('budgetUnit').textContent = unit;
+  const dispBudget = state.stay === '1w' ? Math.round(state.budgetThb / 4) : state.budgetThb;
+  document.getElementById('budgetReadout').textContent = state.budgetThb >= 70000 ? 'Any' : `≤ ${fmtMoney(dispBudget)}`;
+  document.getElementById('budgetTicks').innerHTML = `<span>${fmtMoney(state.stay==='1w'?1250:5000, true)}</span><span>${fmtMoney(state.stay==='1w'?7500:30000, true)}</span><span>Any</span>`;
+
+  document.getElementById('fxInfo').textContent = state.currency === 'THB'
+    ? 'Showing native THB'
+    : `FX: ฿1,000 ≈ ${fmtMoney(1000)} (${APP_DATA.fx?.source || 'cached'})`;
+
+  const savedCount = Object.keys(APP_DATA.user_state?.saved || {}).length;
+  const hiddenCount = Object.keys(APP_DATA.user_state?.hidden || {}).length;
+  document.getElementById('savedCount').textContent = savedCount;
+  document.getElementById('triage-all').className = state.triageView === 'all' ? 'py-1.5 rounded-lg border cursor-pointer font-semibold pill-active' : 'py-1.5 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer';
+  document.getElementById('triage-saved').className = state.triageView === 'saved' ? 'py-1.5 rounded-lg border cursor-pointer font-semibold pill-active' : 'py-1.5 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer';
+
+  const restoreBtn = document.getElementById('restoreHiddenBtn');
+  if (hiddenCount > 0) {
+    restoreBtn.classList.remove('hidden');
+    restoreBtn.textContent = `Restore ${hiddenCount} hidden`;
+  } else {
+    restoreBtn.classList.add('hidden');
+  }
+
+  document.getElementById('dens-cards').className = state.density === 'cards' ? 'px-2 py-1 cursor-pointer font-semibold pill-active' : 'px-2 py-1 cursor-pointer text-slate-400';
+  document.getElementById('dens-compact').className = state.density === 'compact' ? 'px-2 py-1 cursor-pointer font-semibold pill-active' : 'px-2 py-1 cursor-pointer text-slate-400';
+
+  const listings = getFiltered();
+  if (listings.length > 0 && !listings.some((l) => l.id === state.selectedId)) {
+    state.selectedId = listings[0].id;
+  }
+
+  const totalOfferings = APP_DATA.listings.filter((l) => l.extracted?.post_type === 'offering').length;
+  const stayWord = state.stay === '1w' ? '1-week' : state.stay === '1m' ? '1-month' : '1-year';
+  document.getElementById('matchCount').textContent = `${listings.length} of ${totalOfferings} rentals`;
+  document.getElementById('stayContextLabel').textContent = `· ${stayWord} view (${state.currency})`;
+
+  document.getElementById('entriesContainer').innerHTML = renderEntries(listings);
+  document.getElementById('quickInspector').innerHTML = renderQuickInspector(listings);
+  updateMap(listings);
+}
+
+async function boot() {
+  initMap();
+  try {
+    const resp = await fetch('/api/listings');
+    if (!resp.ok) throw new Error('api unavailable');
+    APP_DATA = await resp.json();
+  } catch {
+    IS_STATIC_MODE = true;
+    const resp = await fetch('./data.json');
+    APP_DATA = await resp.json();
+    APP_DATA.user_state = loadLocalUserState(APP_DATA.user_state);
+    // Refresh live FX rates in background
+    fetch('https://open.er-api.com/v6/latest/THB')
+      .then((r) => r.ok ? r.json() : null)
+      .then((j) => {
+        if (j?.rates?.USD) {
+          APP_DATA.fx = {
+            updated_at: new Date().toISOString(),
+            source: 'open.er-api.com',
+            rates: { THB: 1, USD: j.rates.USD, SGD: j.rates.SGD || 0.0392, EUR: j.rates.EUR || 0.0274, GBP: j.rates.GBP || 0.0231, AUD: j.rates.AUD || 0.0448 }
+          };
+          render();
+        }
+      })
+      .catch(() => {});
+  }
+
+  // Populate landmark dropdown
+  const lms = APP_DATA.landmarks[state.city] || [];
+  document.getElementById('landmarkSelect').innerHTML = lms.map((lm) =>
+    `<option value="${lm.id}" ${lm.id === state.landmark ? 'selected' : ''}>★ ${lm.name}</option>`
+  ).join('');
+
+  document.getElementById('posterCountBadge').textContent = (APP_DATA.posters || []).length;
+  document.getElementById('syncStatus').innerHTML = `
+    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+    ${APP_DATA.raw_count} scraped · ${APP_DATA.stats?.unique_offerings || 0} unique offerings · ${APP_DATA.stats?.seeking_filtered || 0} ISO filtered
+  `;
+
+  render();
+}
+
+['detailModal', 'postersModal', 'toolsModal', 'galleryModal'].forEach((id) => {
+  document.getElementById(id).addEventListener('click', (e) => {
+    if (e.target.id === id) {
+      if (id === 'galleryModal') closeGallery();
+      else if (id === 'detailModal') closeDetail();
+      else { e.target.classList.add('hidden'); e.target.classList.remove('flex'); }
+    }
+  });
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeGallery(); closeDetail(); closePostersModal(); closeToolsModal(); }
+  if (e.key === 'ArrowRight' && (state.galleryId || state.detailId)) {
+    e.preventDefault();
+    stepGalleryPhoto(state.galleryId || state.detailId, 1);
+  }
+  if (e.key === 'ArrowLeft' && (state.galleryId || state.detailId)) {
+    e.preventDefault();
+    stepGalleryPhoto(state.galleryId || state.detailId, -1);
+  }
+});
+
+boot();
+</script>
+</body>
+</html>
