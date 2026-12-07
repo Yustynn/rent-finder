@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rent Finder — Chiang Mai & Da Nang</title>
+  <title>Rent Finder — Chiang Mai · Da Nang · Bali</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -79,6 +79,7 @@
           <select id="citySelect" onchange="setCity(this.value)" class="text-xs px-2 py-1 rounded-md surface-2 text-slate-100 cursor-pointer font-medium">
             <option value="chiang-mai" selected>Chiang Mai, TH</option>
             <option value="da-nang">Da Nang, VN</option>
+            <option value="bali">Bali, ID</option>
           </select>
           <span id="syncStatus" class="hidden md:inline-flex items-center gap-1.5 text-xs text-slate-400 ml-1">
             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -99,6 +100,7 @@
             <option value="USD" selected>USD ($)</option>
             <option value="THB">THB (฿)</option>
             <option value="VND">VND (₫)</option>
+            <option value="IDR">IDR (Rp)</option>
             <option value="SGD">SGD (S$)</option>
             <option value="EUR">EUR (€)</option>
             <option value="GBP">GBP (£)</option>
@@ -314,6 +316,7 @@ const CURRENCY_META = {
   USD: { symbol: '$', code: 'USD' },
   THB: { symbol: '฿', code: 'THB' },
   VND: { symbol: '₫', code: 'VND' },
+  IDR: { symbol: 'Rp', code: 'IDR' },
   SGD: { symbol: 'S$', code: 'SGD' },
   EUR: { symbol: '€', code: 'EUR' },
   GBP: { symbol: '£', code: 'GBP' },
@@ -335,10 +338,11 @@ let APP_DATA = {
   posters: [],
   cities: {
     'chiang-mai': { name: 'Chiang Mai, TH', center: [18.795, 98.985], zoom: 12, defaultCurrency: 'THB', defaultLandmark: '4seas' },
-    'da-nang': { name: 'Da Nang, VN', center: [16.058, 108.235], zoom: 13, defaultCurrency: 'VND', defaultLandmark: 'an-thuong' }
+    'da-nang': { name: 'Da Nang, VN', center: [16.058, 108.235], zoom: 13, defaultCurrency: 'VND', defaultLandmark: 'an-thuong' },
+    'bali': { name: 'Bali, ID', center: [-8.650, 115.175], zoom: 11, defaultCurrency: 'IDR', defaultLandmark: 'canggu' }
   },
-  landmarks: { 'chiang-mai': [], 'da-nang': [] },
-  fx: { base: 'USD', rates: { USD: 1, THB: 34.0, VND: 25400, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 }, source: 'fallback' },
+  landmarks: { 'chiang-mai': [], 'da-nang': [], 'bali': [] },
+  fx: { base: 'USD', rates: { USD: 1, THB: 34.0, VND: 25400, IDR: 16200, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 }, source: 'fallback' },
   user_state: { saved: {}, hidden: {}, notes: {} }
 };
 
@@ -382,19 +386,26 @@ function initMap() {
 function getRate(code) {
   const rates = APP_DATA.fx?.rates || {};
   if (rates[code]) return rates[code];
-  const fb = { USD: 1, THB: 34.0, VND: 25400, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 };
+  const fb = { USD: 1, THB: 34.0, VND: 25400, IDR: 16200, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 };
   return fb[code] || 1;
 }
 
+function defaultCityCurrency(city) {
+  if (city === 'da-nang') return 'VND';
+  if (city === 'bali') return 'IDR';
+  return 'THB';
+}
+
 function tierAmountAndCurrency(tier, listingCity = state.city) {
-  if (!tier) return { amount: null, currency: listingCity === 'da-nang' ? 'VND' : 'THB' };
+  if (!tier) return { amount: null, currency: defaultCityCurrency(listingCity) };
   if (tier.price_local != null && tier.currency) {
     return { amount: tier.price_local, currency: tier.currency };
   }
+  if (tier.price_idr != null) return { amount: tier.price_idr, currency: 'IDR' };
   if (tier.price_vnd != null) return { amount: tier.price_vnd, currency: 'VND' };
   if (tier.price_usd != null) return { amount: tier.price_usd, currency: 'USD' };
   if (tier.price_thb != null) return { amount: tier.price_thb, currency: 'THB' };
-  return { amount: null, currency: listingCity === 'da-nang' ? 'VND' : 'THB' };
+  return { amount: null, currency: defaultCityCurrency(listingCity) };
 }
 
 function toUsd(amount, fromCurrency = 'THB') {
@@ -413,9 +424,10 @@ function fmtMoney(amount, fromCurrency = 'THB', compact = false) {
   const to = state.currency;
   const val = convertCurrency(amount, fromCurrency, to);
   const sym = CURRENCY_META[to]?.symbol || '';
-  if (to === 'VND') {
-    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace('.0', '')}M₫`;
-    return `${Math.round(val / 1000)}k₫`;
+  if (to === 'VND' || to === 'IDR') {
+    const suf = to === 'VND' ? '₫' : ' Rp';
+    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace('.0', '')}M${suf}`;
+    return `${Math.round(val / 1000)}k${suf}`;
   }
   if (compact && to === 'THB' && val >= 1000) {
     return `฿${(val / 1000).toFixed(1).replace('.0', '')}k`;
@@ -425,9 +437,9 @@ function fmtMoney(amount, fromCurrency = 'THB', compact = false) {
 
 function fmtNativeSub(amount, fromCurrency = 'THB') {
   if (!amount || fromCurrency === state.currency) return '';
-  if (fromCurrency === 'VND') {
-    if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(1).replace('.0', '')}M VND`;
-    return `${Math.round(amount).toLocaleString()} VND`;
+  if (fromCurrency === 'VND' || fromCurrency === 'IDR') {
+    if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(1).replace('.0', '')}M ${fromCurrency}`;
+    return `${Math.round(amount).toLocaleString()} ${fromCurrency}`;
   }
   const sym = CURRENCY_META[fromCurrency]?.symbol || fromCurrency + ' ';
   return `${sym}${Math.round(amount).toLocaleString()}`;
@@ -1345,7 +1357,7 @@ async function boot() {
             base: 'USD',
             updated_at: new Date().toISOString(),
             source: 'open.er-api.com',
-            rates: { USD: 1, THB: j.rates.THB, VND: j.rates.VND, SGD: j.rates.SGD || 1.34, EUR: j.rates.EUR || 0.92, GBP: j.rates.GBP || 0.78, AUD: j.rates.AUD || 1.52 }
+            rates: { USD: 1, THB: j.rates.THB, VND: j.rates.VND, IDR: j.rates.IDR || 16200, SGD: j.rates.SGD || 1.34, EUR: j.rates.EUR || 0.92, GBP: j.rates.GBP || 0.78, AUD: j.rates.AUD || 1.52 }
           };
           render();
         }

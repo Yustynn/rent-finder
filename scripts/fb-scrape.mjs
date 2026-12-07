@@ -209,10 +209,10 @@ async function harvestVisibleCards(page, groupSlug, maxPhotos) {
     const feed = document.querySelector('div[role="feed"]');
     if (!feed) return [];
 
-    // Expand visible "See more" (EN / TH / VN) first
+    // Expand visible "See more" (EN / TH / VN / ID) first
     for (const el of feed.querySelectorAll('div[role="button"], span[role="button"]')) {
       const t = (el.textContent || '').trim();
-      if (/^(See more|ดูเพิ่มเติม|Xem thêm)$/i.test(t)) {
+      if (/^(See more|ดูเพิ่มเติม|Xem thêm|Lihat selengkapnya)$/i.test(t)) {
         try { el.click(); } catch {}
       }
     }
@@ -263,7 +263,7 @@ async function harvestVisibleCards(page, groupSlug, maxPhotos) {
       const chunks = [];
       const seenText = new Set();
       for (const el of msgEls) {
-        const t = (el.innerText || '').replace(/\s*(See more|ดูเพิ่มเติม|Xem thêm)\s*$/i, '').trim();
+        const t = (el.innerText || '').replace(/\s*(See more|ดูเพิ่มเติม|Xem thêm|Lihat selengkapnya)\s*$/i, '').trim();
         if (t && !seenText.has(t)) { seenText.add(t); chunks.push(t); }
       }
       for (const a of links) {

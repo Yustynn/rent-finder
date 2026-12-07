@@ -19,6 +19,12 @@ const CITY_QUERIES = {
     'da nang apartments houses for rent',
     'danang expats housing rent',
     'cho thuê căn hộ đà nẵng'
+  ],
+  'bali': [
+    'bali short term villa apartment rent',
+    'canggu ubud monthly villa room rent',
+    'bali housing accommodation rental',
+    'sewa villa kamar bulanan bali canggu'
   ]
 };
 
