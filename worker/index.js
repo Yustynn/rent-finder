@@ -37,7 +37,21 @@ function parseCookies(header) {
   return out;
 }
 
-function loginPage(errorMsg = '') {
+function escapeHtmlAttr(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function safeNextPath(raw) {
+  if (typeof raw !== 'string') return '/';
+  if (!raw.startsWith('/') || raw.startsWith('//')) return '/';
+  return raw;
+}
+
+function loginPage(errorMsg = '', nextPath = '/') {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -81,11 +95,12 @@ function loginPage(errorMsg = '') {
 </head>
 <body>
   <form class="box" method="POST" action="/__login">
+    <input type="hidden" name="next" value="${escapeHtmlAttr(safeNextPath(nextPath))}" />
     <div class="brand">
       <div class="logo">RF</div>
       <div>
         <h1>Rent Finder</h1>
-        <p>rent.cassandra.fyi · Chiang Mai</p>
+        <p>rent.cassandra.fyi · Chiang Mai · Da Nang · Bali</p>
       </div>
     </div>
     <input type="password" name="password" placeholder="Enter password" autocomplete="current-password" autofocus required />
@@ -111,16 +126,17 @@ export default {
     if (url.pathname === '/__login' && request.method === 'POST') {
       const form = await request.formData();
       const input = String(form.get('password') || '');
+      const nextPath = safeNextPath(String(form.get('next') || '/'));
       if (timingSafeEqual(input, secret)) {
         return new Response(null, {
           status: 303,
           headers: {
-            Location: '/',
+            Location: nextPath,
             'Set-Cookie': `${COOKIE_NAME}=${expectedToken}; Path=/; Max-Age=${MAX_AGE_SEC}; HttpOnly; Secure; SameSite=Lax`
           }
         });
       }
-      return new Response(loginPage('Incorrect password. Please try again.'), {
+      return new Response(loginPage('Incorrect password. Please try again.', nextPath), {
         status: 401,
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
       });
@@ -144,7 +160,7 @@ export default {
     if (!isAuthed) {
       const accept = request.headers.get('Accept') || '';
       if (url.pathname === '/' || accept.includes('text/html')) {
-        return new Response(loginPage(), {
+        return new Response(loginPage('', url.pathname + url.search), {
           status: 401,
           headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
         });

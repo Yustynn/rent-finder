@@ -89,6 +89,9 @@ function extractPosterId(profileUrl, posterName) {
 function normalizeForDedupe(text) {
   return (text || '')
     .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
     .replace(/https?:\/\/\S+/g, ' ')
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
@@ -494,17 +497,22 @@ export function buildDedupeAndPosterStats(posts) {
   const tokenCache = new Map();
 
   for (const post of posts) {
+    const postCity = post.city || 'chiang-mai';
     const norm = normalizeForDedupe(post.raw_text);
     const tokens = tokenSet(norm);
     tokenCache.set(post.id, tokens);
-    const photoHashes = new Set((post.photos || []).map((p) => p.sha256));
+    const photoHashes = new Set((post.photos || []).map((p) => p.sha256).filter(Boolean));
 
     let matchedCluster = null;
     let matchReason = null;
 
     for (const c of clusters) {
+      if (c.city !== postCity) continue;
       if (post.fb_post_id && c.fb_post_ids.has(post.fb_post_id)) {
         matchedCluster = c; matchReason = 'same_fb_post_id'; break;
+      }
+      if (post.commerce_url && c.commerce_urls.has(post.commerce_url)) {
+        matchedCluster = c; matchReason = 'same_commerce_url'; break;
       }
       if (c.text_hashes.has(post.text_hash)) {
         matchedCluster = c; matchReason = 'exact_text'; break;
@@ -525,6 +533,7 @@ export function buildDedupeAndPosterStats(posts) {
     if (matchedCluster) {
       matchedCluster.member_ids.push(post.id);
       if (post.fb_post_id) matchedCluster.fb_post_ids.add(post.fb_post_id);
+      if (post.commerce_url) matchedCluster.commerce_urls.add(post.commerce_url);
       matchedCluster.text_hashes.add(post.text_hash);
       for (const h of photoHashes) matchedCluster.photo_hashes.add(h);
       matchedCluster.groups.add(post.group_slug);
@@ -535,9 +544,11 @@ export function buildDedupeAndPosterStats(posts) {
       const clusterId = `cluster_${clusters.length + 1}`;
       const c = {
         cluster_id: clusterId,
+        city: postCity,
         primary_id: post.id,
         member_ids: [post.id],
         fb_post_ids: new Set(post.fb_post_id ? [post.fb_post_id] : []),
+        commerce_urls: new Set(post.commerce_url ? [post.commerce_url] : []),
         text_hashes: new Set([post.text_hash]),
         photo_hashes: new Set(photoHashes),
         groups: new Set([post.group_slug])

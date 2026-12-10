@@ -78,6 +78,16 @@ async function main() {
     }
   }
 
+  // Sync raw deduplication flags onto processed entries before semantic dedupe
+  for (const entry of processedById.values()) {
+    const rawPost = rawById.get(entry.id);
+    if (rawPost?.is_duplicate && !entry.is_duplicate) {
+      entry.is_duplicate = true;
+      entry.dedupe_cluster_id = rawPost.dedupe_cluster_id || entry.dedupe_cluster_id;
+      entry.duplicate_reason = rawPost.duplicate_reason || entry.duplicate_reason;
+    }
+  }
+
   const allListings = applySemanticDedupe(Array.from(processedById.values()));
   const offerings = allListings.filter((l) => l.extracted?.post_type === 'offering');
   const uniqueOfferings = offerings.filter((l) => !l.is_duplicate);

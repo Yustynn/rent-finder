@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CITY_LANDMARKS, CITY_META } from './lib/geo.mjs';
+import { CITY_INTEL } from './lib/city-intel.mjs';
 import { extractListing, applySemanticDedupe } from './lib/extractor.mjs';
 import { buildDedupeAndPosterStats } from './scripts/fb-scrape.mjs';
 
@@ -200,6 +201,7 @@ const server = http.createServer(async (req, res) => {
         raw_stats: raw.stats || {},
         cities: CITY_META,
         landmarks: CITY_LANDMARKS,
+        city_intel: CITY_INTEL,
         fx,
         user_state: userState,
         posters: (posters.posters || []).slice(0, 50),
