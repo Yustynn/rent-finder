@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Da Nang Top Pairs — Monthly Rentals (Dec 27 &amp; Dec 28)</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<style>
+  :root {
+    --bg: #f7f6f2;
+    --surface: #ffffff;
+    --surface-2: #f1efe9;
+    --border: #e3dfd4;
+    --text: #1c1b18;
+    --muted: #646158;
+    --accent: #0f766e;
+    --accent-soft: #e6f4f1;
+    --green: #15803d;
+    --green-soft: #dcfce7;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --red: #b91c1c;
+    --red-soft: #fee2e2;
+    --purple: #6d28d9;
+    --purple-soft: #ede9fe;
+    --shadow: 0 2px 14px rgba(28,27,24,0.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    line-height: 1.48;
+  }
+  a { color: var(--accent); text-decoration: none; font-weight: 500; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 22px 20px 72px; }
+
+  .hero {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 20px 24px; box-shadow: var(--shadow); margin-bottom: 16px;
+  }
+  .eyebrow {
+    font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 5px;
+  }
+  h1 { margin: 0 0 7px; font-size: 1.55rem; letter-spacing: -0.02em; }
+  .hero-sub { color: var(--muted); font-size: 0.92rem; margin-bottom: 12px; max-width: 920px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 7px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+  }
+  .pill.good { background: var(--green-soft); border-color: #bbf7d0; color: var(--green); }
+  .pill.warn { background: var(--amber-soft); border-color: #fde68a; color: var(--amber); }
+  .pill.bad { background: var(--red-soft); border-color: #fecaca; color: var(--red); }
+  .pill.info { background: var(--accent-soft); border-color: #b2dfdb; color: var(--accent); }
+  .pill.purple { background: var(--purple-soft); border-color: #ddd6fe; color: var(--purple); }
+
+  .controls {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 13px 16px; margin-bottom: 16px; box-shadow: var(--shadow);
+    display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+  }
+  .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .ctrl-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-right: 4px; }
+  button, select, input[type="number"] {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 11px; font-size: 0.81rem; cursor: pointer; font-weight: 500;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  button.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  input[type="number"] { width: 82px; cursor: text; }
+
+  .map-panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 15px;
+    box-shadow: var(--shadow); overflow: hidden; margin-bottom: 22px;
+  }
+  .panel-head {
+    padding: 11px 16px; border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    font-weight: 700; font-size: 0.92rem;
+  }
+  #map { height: 340px; width: 100%; }
+  .walk-tip {
+    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid #0f766e; color: #0f766e; background: #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.16);
+  }
+  .map-legend {
+    padding: 8px 16px; font-size: 0.77rem; color: var(--muted);
+    display: flex; flex-wrap: wrap; gap: 14px; border-top: 1px solid var(--border); background: var(--surface-2);
+  }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+
+  .pairs-stack { display: flex; flex-direction: column; gap: 22px; }
+
+  .pair-card {
+    background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px;
+    box-shadow: var(--shadow); overflow: hidden; transition: border-color 0.15s;
+  }
+  .pair-card.active-pair { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(15,118,110,0.14); }
+
+  .pair-header {
+    padding: 14px 18px; background: var(--surface-2); border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px;
+  }
+  .pair-title-wrap { flex: 1; min-width: 260px; }
+  .pair-rank { font-size: 1.08rem; font-weight: 800; letter-spacing: -0.01em; margin-bottom: 4px; }
+  .pair-summary { font-size: 0.84rem; color: var(--muted); }
+  .pair-badges { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; justify-content: flex-end; }
+
+  .pair-body {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  @media (max-width: 900px) { .pair-body { grid-template-columns: minmax(0, 1fr); } }
+
+  .unit-col {
+    padding: 15px 17px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  }
+  .unit-col:first-child { border-right: 1px solid var(--border); }
+  @media (max-width: 900px) {
+    .unit-col:first-child { border-right: none; border-bottom: 1px solid var(--border); }
+  }
+
+  .unit-slot-bar {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .slot-dec27 { color: var(--green); }
+  .slot-dec28 { color: var(--purple); }
+
+  .hero-photo { position: relative; height: 255px; border-radius: 11px; overflow: hidden; background: #e8e5dc; }
+  .hero-track {
+    display: flex; width: 100%; height: 100%;
+    overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .hero-track::-webkit-scrollbar { display: none; }
+  .hero-slide {
+    flex: 0 0 100%; width: 100%; height: 100%;
+    scroll-snap-align: start; scroll-snap-stop: always;
+  }
+  .hero-slide img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; display: block; user-select: none; -webkit-user-drag: none; }
+  .hero-nav {
+    position: absolute; top: 50%; transform: translateY(-50%); z-index: 5;
+    width: 30px; height: 30px; border-radius: 50%; padding: 0;
+    background: rgba(28,27,24,0.62); color: #fff; border: 1px solid rgba(255,255,255,0.28);
+    display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700;
+    opacity: 0.85; transition: opacity 0.15s, background 0.15s;
+  }
+  .hero-nav:hover { opacity: 1; background: rgba(28,27,24,0.88); }
+  .hero-prev { left: 8px; }
+  .hero-next { right: 8px; }
+  .gal-badge-tl { position: absolute; top: 9px; left: 9px; display: flex; gap: 5px; flex-wrap: wrap; z-index: 4; pointer-events: none; }
+  .gal-badge-tr { position: absolute; top: 9px; right: 9px; z-index: 4; pointer-events: none; }
+  .tag-solid {
+    font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 6px;
+    background: rgba(28,27,24,0.84); color: #fff;
+  }
+  .tag-1br { background: #15803d; }
+  .tag-studio { background: #1d4ed8; }
+  .tag-grade { background: #0f766e; }
+
+  .thumb-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .thumb-strip img {
+    width: 66px; height: 48px; object-fit: cover; border-radius: 6px; cursor: pointer;
+    border: 2px solid transparent; opacity: 0.78; flex-shrink: 0;
+  }
+  .thumb-strip img:hover { opacity: 1; }
+  .thumb-strip img.active { border-color: var(--accent); opacity: 1; }
+
+  .unit-title { font-weight: 800; font-size: 0.98rem; line-height: 1.3; }
+  .unit-sub { font-size: 0.8rem; color: var(--muted); }
+
+  .verdict-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+    padding: 8px 10px; font-size: 0.8rem;
+  }
+  .verdict-watch { color: var(--amber); font-size: 0.77rem; margin-top: 3px; }
+
+  .waf-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .waf-item {
+    font-size: 0.74rem; padding: 5px 6px; border-radius: 7px; text-align: center; font-weight: 700;
+    border: 1px solid var(--border); background: var(--surface-2);
+  }
+  .waf-ok { border-color: #bbf7d0; background: var(--green-soft); color: var(--green); }
+  .waf-ask { border-color: #fde68a; background: var(--amber-soft); color: var(--amber); }
+
+  .cost-box {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
+    padding: 9px 11px; font-size: 0.79rem;
+  }
+  .cost-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .cost-total { font-size: 1.02rem; font-weight: 800; }
+  .cost-lines { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; color: var(--muted); font-size: 0.75rem; }
+  .cost-lines span:nth-child(even) { text-align: right; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .contacts { font-size: 0.76rem; color: var(--muted); background: var(--bg); padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+  .btn-sm { padding: 5px 10px; font-size: 0.76rem; border-radius: 7px; }
+
+  details { font-size: 0.77rem; color: var(--muted); }
+  details summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+  details pre {
+    white-space: pre-wrap; word-break: break-word; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px; max-height: 200px; overflow-y: auto;
+    font-family: inherit; color: var(--text); margin-top: 6px;
+  }
+
+  .cut-section {
+    margin-top: 26px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px 18px; box-shadow: var(--shadow);
+  }
+  .cut-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; margin-top: 12px; }
+  .cut-item { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; font-size: 0.8rem; }
+
+  footer {
+    margin-top: 18px; padding: 15px 18px; border: 1px solid var(--border); border-radius: 14px;
+    background: var(--surface); font-size: 0.81rem; color: var(--muted);
+  }
+
+  .lightbox {
+    position: fixed; inset: 0; background: rgba(15,15,14,0.92); z-index: 9999;
+    display: none; align-items: center; justify-content: center; flex-direction: column; padding: 20px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 92vw; max-height: 82vh; border-radius: 10px; }
+  .lightbox-bar { margin-top: 12px; display: flex; gap: 10px; align-items: center; color: #fff; font-size: 0.85rem; }
+  .lightbox-bar button { background: #262522; color: #fff; border-color: #44423c; }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; background: var(--text); color: #fff;
+    padding: 10px 15px; border-radius: 9px; font-size: 0.83rem; z-index: 9999; display: none;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="eyebrow">Pair-First Curated Shortlist · Dec 10 Chronological Scrape</div>
+    <h1>Da Nang Rental Pairs — Dec 27 (Place 1) &amp; Dec 28 (Place 2)</h1>
+    <div class="hero-sub">
+      Every option below is presented as a complete <strong>2-place pair</strong> within <strong>0–4 min walk</strong> of each other and <strong>3–5 min Grab</strong> to ACE Coworking, using our visually audited photos (up to 4–5 saved photos per listing from the Dec 10 scrape).
+    </div>
+    <div class="pills">
+      <span class="pill info">Move-in: Dec 27 &amp; Dec 28</span>
+      <span class="pill good">1–2 Month Monthly Rental</span>
+      <span class="pill good">≤ €500/mo All-In (~14.1M VND @ 28,200)</span>
+      <span class="pill good">&lt;5 min Grab to ACE Coworking</span>
+      <span class="pill good">0–4 min Walk Between Places</span>
+    </div>
+  </header>
+
+  <div class="controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">Pair Group:</span>
+      <button class="grp-btn active" data-grp="monthly">Monthly-Ready Pairs (7)</button>
+      <button class="grp-btn" data-grp="ask3m">⚠️ 3m+ Listed — Ask for 2m (4)</button>
+      <button class="grp-btn" data-grp="all">All Pairs (11)</button>
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Dec/Jan Electricity:</span>
+      <button class="kwh-btn active" data-kwh="200">200 kWh</button>
+      <button class="kwh-btn" data-kwh="300">300 kWh</button>
+      <button class="kwh-btn" data-kwh="400">400 kWh</button>
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">EUR/VND:</span>
+      <input type="number" id="fxInput" value="28200" step="100" min="20000" max="35000" />
+    </div>
+    <label class="ctrl-group" style="font-size:0.81rem;cursor:pointer;">
+      <input type="checkbox" id="filter1brPair" /> Must Include at Least One 1BR
+    </label>
+    <label class="ctrl-group" style="font-size:0.81rem;cursor:pointer;">
+      <input type="checkbox" id="filterAllWasher" /> Both Have Verified Washer
+    </label>
+  </div>
+
+  <section class="map-panel">
+    <div class="panel-head">
+      <span id="mapTitle">Active Pair on Map: Pair #1 · Best Overall Monthly</span>
+      <span style="font-size:0.78rem;color:var(--muted);font-weight:500;">Click "Show on Map" on any pair below to inspect its exact walking route &amp; ACE commute</span>
+    </div>
+    <div id="map"></div>
+    <div class="map-legend">
+      <span><span class="dot" style="background:#d97706"></span>ACE Coworking (1.6km ≈ 5m Grab ring)</span>
+      <span><span class="dot" style="background:#15803d"></span>Place 1 (Dec 27)</span>
+      <span><span class="dot" style="background:#6d28d9"></span>Place 2 (Dec 28)</span>
+      <span><span class="dot" style="background:#94a3b8"></span>Other curated buildings</span>
+    </div>
+  </section>
+
+  <main class="pairs-stack" id="pairsStack"></main>
+
+  <section class="cut-section">
+    <details>
+      <summary>Why We Cut 9 Other Near-ACE Listings (Photo &amp; Quality Audit)</summary>
+      <div class="cut-grid">
+        <div class="cut-item"><strong>Lot 45 Tran Bach Dang (6.5M)</strong><br/><span style="color:var(--muted);">Phone-screened photos, dated bathroom tiles, no washing machine shown.</span></div><div class="cut-item"><strong>An Thuong 38 Room 302 (6.5M)</strong><br/><span style="color:var(--muted);">Basic/dated interior, recessed window view, no washing machine shown.</span></div><div class="cut-item"><strong>Le Quang Dao Studios (3.6–6.9M)</strong><br/><span style="color:var(--muted);">Budget hotel-room setup with mini-fridge only; no washer shown.</span></div><div class="cut-item"><strong>Che Lan Vien 2nd Flr (7.0M)</strong><br/><span style="color:var(--muted);">Dated decor and scuffed bedframe; no washing machine shown.</span></div><div class="cut-item"><strong>An Thuong 05 R202 (7.5M)</strong><br/><span style="color:var(--muted);">Worn bathroom with open ceiling hatch, corrugated roof view, no fridge shown, 3m+ only.</span></div><div class="cut-item"><strong>An Thuong 6 Studio (8.4M)</strong><br/><span style="color:var(--muted);">Compact basic studio with no washing machine shown.</span></div><div class="cut-item"><strong>Ngo Thi Si D&D (12.0M)</strong><br/><span style="color:var(--muted);">Narrow hotel-style bed; weaker value at 12M vs c06 (11M 1BR) and c08 (10M).</span></div><div class="cut-item"><strong>4x Tran Bach Dang (12.0M)</strong><br/><span style="color:var(--muted);">Hotel-like photos with no kitchen, fridge, or washer shown, plus 3–6m minimum.</span></div><div class="cut-item"><strong>Bui Ta Han Street-Front 1BR (7.5M)</strong><br/><span style="color:var(--muted);">Bare, unfurnished living room (empty tiled hall with no sofa or table).</span></div>
+      </div>
+    </details>
+  </section>
+
+  <footer>
+    <strong>Notes:</strong> All available photos from each Facebook post were fetched via the Chrome harness (6–9 unique photos per listing, deduplicated by hash). All-in EUR uses <code>1 EUR = 28,200 VND</code>, <code>4,000 VND/kWh</code> (or exact stated rate) × selected kWh, plus stated or estimated <code>100k</code> water + <code>200k</code> Wi-Fi/service buffer.
+  </footer>
+</div>
+
+<div class="lightbox" id="lightbox">
+  <img id="lbImg" src="" alt="" />
+  <div class="lightbox-bar">
+    <button onclick="lbNav(-1)">◀ Prev</button>
+    <span id="lbCaption"></span>
+    <button onclick="lbNav(1)">Next ▶</button>
+    <button onclick="closeLb()">✕ Close (Esc)</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const ACE = {"lat":16.0403175,"lng":108.2428722,"label":"ACE Coworking (12 Tran Van Du)"};
+const CHOICES = {"c06":{"cid":"c06","id":"fb_2667997193720361","grade":"A","cluster":"Phan Tu / Chau Thi","clusterId":"phan-tu-ctvt","street":"Chau Thi Vinh Te (Haviland)","title":"Brand-New Front 1BR w/ Balcony & Laundry Alcove","unitType":"1BR","typeNote":"True 1BR (frameless glass partition + blackout curtains, dining table)","lat":16.0498,"lng":108.2424,"grabMin":4,"baseRentVnd":11000000,"promoRentVnd":null,"leaseBadge":"Monthly OK (1–2m)","leaseStatus":"monthly_ok","leaseNote":"Post states \"11M/month (extra discounts for long-term)\" — monthly stays accepted at 11M.","availability":"Available now","elecRate":null,"waterFee":null,"wifiIncluded":null,"serviceFee":null,"washer":"photo","ac":"photo","fridge":"photo","verdictGood":"Spotless modern Haviland 1BR with frameless glass bedroom wall, dedicated laundry alcove w/ private washer, AQUA 2-door fridge, built-in water purifier, and microwave.","verdictWatch":"Confirm exact kWh/service fees and 1–2m hold for Dec 27/28.","sourcePhotos":["data/photos/fb_2667997193720361/1.jpg","data/photos/fb_2667997193720361/2.jpg","data/photos/fb_2667997193720361/3.jpg","data/photos/fb_2667997193720361/0.jpg"],"photos":["images/c06-0.jpg","images/c06-1.jpg","images/c06-2.jpg","images/c06-3.jpg","images/c06-4.jpg"],"distAceM":1056,"mapsLink":null,"postUrl":"https://www.facebook.com/groups/1126537334533029/posts/2667997193720361/","contacts":[{"contact":"Zalo / WhatsApp: +84 325 308 436, Telegram: @tdun28","poster":"Thuỳ Dung","postUrl":"https://www.facebook.com/groups/1126537334533029/posts/2667997193720361/","group":"Apartments, Houses, Villas Rental in Da Nang - Hoi An Expats"}],"rawTexts":[{"id":"fb_2667997193720361","group":"Apartments, Houses, Villas Rental in Da Nang - Hoi An Expats","poster":"Thuỳ Dung","url":"https://www.facebook.com/groups/1126537334533029/posts/2667997193720361/","text":"Chau Thi Vinh Te Street, Ngu Hanh Son District, Da Nang\n BRAND-NEW 1BR APARTMENT | FRONT UNIT WITH BALCONY\n* 100% brand-new\n* Fully furnished\n* Fully equipped kitchen\n* Microwave and rice cooker\n* Water purifier\n* Extra discounts available for long-term tenants\n Rent: 11M/month (negotiable for long-term stays)\n Available now\nContact us to schedule a viewing!\nZalo / WhatsApp: +84 325 308 436\nTelegram: @tdun28\n⸻\n Đường Châu Thị Vĩnh Tế, Quận Ngũ Hành Sơn, Đà Nẵng\n CĂN HỘ 1PN MỚI 100% | CĂN TRƯỚC CÓ BAN CÔNG\n* Full nội thất\n* Đầy đủ dụng cụ bếp\n* Có lò vi sóng và nồi cơm điện\n* Có máy lọc nước\n* Có thể thương lượng thêm cho khách thuê lâu dài\n Giá thuê: 11 triệu/tháng (có ưu đãi cho khách ở lâu dài)\n Trống sẵn\nLiên hệ để đặt lịch xem phòng!\nZalo / WhatsApp: 0325 308 436\nTelegram: @tdun28 See less"}]},"c08":{"cid":"c08","id":"fb_1105604835828592","mergedIds":["fb_4589113274751647","fb_2112796646105147"],"grade":"A","cluster":"Phan Tu / Chau Thi","clusterId":"phan-tu-ctvt","street":"Tran Khanh Du","title":"Brand-New Studio w/ Private Washer & Balcony","unitType":"Studio","typeNote":"100% brand-new studio with private balcony, dining table & ceiling fan","lat":16.0518,"lng":108.2412,"grabMin":4,"baseRentVnd":10000000,"promoRentVnd":null,"leaseBadge":"Monthly (Confirm 1–2m)","leaseStatus":"monthly_confirm","leaseNote":"No 3-month minimum stated across 3 agent posts; multiple units visible.","availability":"Available now","elecRate":null,"waterFee":null,"wifiIncluded":null,"serviceFee":null,"washer":"confirmed","ac":"photo","fridge":"photo","verdictGood":"Warm wood floors, Funiki front-load washer, Funiki 2-door fridge, A/C, microwave, zebra blinds, sunny balcony — huge headroom under €500 (~€394 all-in).","verdictWatch":"Studio layout (no bedroom wall); confirm 1–2m lease & exact utilities.","sourcePhotos":["data/photos/fb_1105604835828592/0.jpg","data/photos/fb_1105604835828592/1.jpg","data/photos/fb_1105604835828592/2.jpg","data/photos/fb_4589113274751647/0.jpg","data/photos/fb_4589113274751647/2.jpg"],"photos":["images/c08-0.jpg","images/c08-1.jpg","images/c08-2.jpg","images/c08-3.jpg","images/c08-4.jpg"],"distAceM":1289,"mapsLink":null,"postUrl":"https://www.facebook.com/groups/741192472269832/posts/1105604835828592/","contacts":[{"contact":"Zalo/WhatsApp: +84 345 838 652, Telegram: @trung_property","poster":"Ngọc Nguyễn","postUrl":"https://www.facebook.com/groups/741192472269832/posts/1105604835828592/","group":"House, Apartments for Rent Da Nang"},{"contact":"+84 89 822 00 37 (Zalo/WhatsApp), @daylapin (Telegram)","poster":"Anh Nhật","postUrl":"https://www.facebook.com/groups/2079750999021233/posts/4589113274751647/","group":"Housing/Apartment for rent in DaNang"},{"contact":"+84 89 822 00 37 (Call/Zalo/WhatsApp), Telegram: @daylapin","poster":"Anh Nhật","postUrl":"https://www.facebook.com/groups/340975516620611/posts/2112796646105147/","group":"DANANG, Vietnam - Housing, Villas, Apartments, Condos, Studios, & Offices"}],"rawTexts":[{"id":"fb_1105604835828592","group":"House, Apartments for Rent Da Nang","poster":"Ngọc Nguyễn","url":"https://www.facebook.com/groups/741192472269832/posts/1105604835828592/","text":"BRAND-NEW STUDIO IN MY AN — AIRY BALCONY\n 100% Brand-new Studio\n Airy private balcony \n Private in-unit washing machine \n Fully furnished \n Location: Tran Khanh Du, Ngu Hanh Son\n Price: 10,000,000 VND / month\n Contact for viewing:\nZalo/WhatsApp: +84 345 838 652\nTelegram: @trung_property See less"},{"id":"fb_4589113274751647","group":"Housing/Apartment for rent in DaNang","poster":"Anh Nhật","url":"https://www.facebook.com/groups/2079750999021233/posts/4589113274751647/","text":"STUDIO CĂN HỘ HIỆN ĐẠI | TRUNG TÂM MỸ AN | GẦN BIỂN \n Mỹ An – An Thượng, Đà Nẵng\n Tham gia nhóm để xem thêm nhiều căn hộ khác:\nhttps://t.me/DaNangStayHub\n 10.000.000 VNĐ/tháng\n Studio thoáng đãng, dễ chịu\n Đầy đủ nội thất\n Không gian sống sáng sủa, rộng mở\n Gần biển\n Vị trí đắc địa ngay trung tâm Mỹ An và An Thượng\n Xung quanh là quán cà phê, nhà hàng, cửa hàng và tiện ích hằng ngày\n Liên hệ / Zalo / WhatsApp: +84 89 822 00 37\n Telegram: @daylapin"},{"id":"fb_2112796646105147","group":"DANANG, Vietnam - Housing, Villas, Apartments, Condos, Studios, & Offices","poster":"Anh Nhật","url":"https://www.facebook.com/groups/340975516620611/posts/2112796646105147/","text":"MODERN STUDIO APARTMENT | CENTRAL MY AN | NEAR THE BEACH \n My An – An Thuong, Da Nang\n Join our group for more apartment listings:\nhttps://t.me/DaNangStayHub\n 10,000,000 VND/month\n Airy and comfortable studio\n Fully furnished\n Bright and open living space\n Close to the beach\n Prime location in the heart of My An and An Thuong\n Surrounded by cafés, restaurants, shops, and daily amenities\n Contact / Zalo / WhatsApp: +84 89 822 00 37\n Telegram: @daylapin"}]},"c01":{"cid":"c01","id":"fb_1546117564231420","grade":"A+","cluster":"My An South","clusterId":"my-an-south","street":"K15 My Da Dong 12","title":"1BR w/ Balcony, Desk & Indoor Pool","unitType":"1BR","typeNote":"True 1BR (glass sliding door, herringbone wood floors, built-in desk)","lat":16.0458,"lng":108.2442,"grabMin":3,"baseRentVnd":13000000,"promoRentVnd":null,"leaseBadge":"Monthly (Confirm 1–2m)","leaseStatus":"monthly_confirm","leaseNote":"Posted at monthly rate without 3m lock-in; confirm 1–2 month stay.","availability":"Available now","elecRate":null,"waterFee":null,"wifiIncluded":null,"serviceFee":null,"washer":"confirmed","ac":"confirmed","fridge":"confirmed","verdictGood":"Best interior design: herringbone wood floors, sage accent wall, floor-to-ceiling balcony glass, built-in desk+chair, 2x A/C, front-load washer, 2-door fridge, skylight pool.","verdictWatch":"At 13.0M base (~€500 all-in @ 200 kWh), budget is tight — confirm exact electricity & service fees.","sourcePhotos":["data/photos/fb_1546117564231420/1.jpg","data/photos/fb_1546117564231420/2.jpg","data/photos/fb_1546117564231420/3.jpg","data/photos/fb_1546117564231420/0.jpg"],"photos":["images/c01-0.jpg","images/c01-1.jpg","images/c01-2.jpg","images/c01-3.jpg","images/c01-4.jpg"],"distAceM":626,"mapsLink":null,"postUrl":"https://www.facebook.com/groups/165790255597498/posts/1546117564231420/","contacts":[{"contact":"+84 966251421 (Zalo/WhatsApp), WeChat: mtxl24, Telegram: @amecari01","poster":"Thu Thao","postUrl":"https://www.facebook.com/groups/165790255597498/posts/1546117564231420/","group":"Apartments for rent in Da Nang - Expats in DaNang"}],"rawTexts":[{"id":"fb_1546117564231420","group":"Apartments for rent in Da Nang - Expats in DaNang","poster":"Thu Thao","url":"https://www.facebook.com/groups/165790255597498/posts/1546117564231420/","text":"1BR APARTMENT, OPEN-VIEW BALCONY, POOL, AVAILABLE NOW\nAddress: K15 Mỹ Đa Đông 12, Da Nang\nA 1-bedroom apartment with warm wood furniture, herringbone flooring and lots of natural light through large glass doors opening onto a balcony with an open view. The bedroom is separated from the living area by a sliding glass door. The building has a swimming pool. Available now, ready to move in.\nBedroom: double bed, desk with chair, wall shelves, tall wardrobe, A/C, curtains, large glass door to the balcony.\nLiving room: sofa, black stone-top coffee table, wall-mounted TV, A/C, wood-slat feature wall.\nKitchen: upper and lower cabinets, open shelves, electric hob, sink, range hood, microwave, fridge, kettle.\nWashing machine\nBalcony\nBathroom: glass shower, rain shower with hand shower, vessel sink, toilet, hanging rack.\nBuilding amenities: swimming pool.\nPrice: 13,000,000 VND/month\nContact me for more details and to book a viewing!\nZalo / WhatsApp: +84 966251421\n微信 / WeChat: mtxl24\nTelegram: @amecari01"}]},"c02":{"cid":"c02","id":"fb_2825104684613191","grade":"B+","cluster":"My An South","clusterId":"my-an-south","street":"My Da Dong (6th Floor)","title":"6th-Flr Large Studio w/ L-Sofa & Rooftop Terrace","unitType":"Studio","typeNote":"Extra-wide 6th-floor open studio (L-sofa + bed + desk + balcony)","lat":16.0465,"lng":108.2426,"grabMin":3,"baseRentVnd":12500000,"promoRentVnd":null,"leaseBadge":"Monthly (Confirm 1–2m)","leaseStatus":"monthly_confirm","leaseNote":"Available for immediate move-in; confirm 1–2 month term.","availability":"Available now","elecRate":null,"waterFee":null,"wifiIncluded":null,"serviceFee":null,"washer":"photo","ac":"photo","fridge":"photo","verdictGood":"Very airy top-floor layout with L-shaped sofa, separate kitchen/dining zone, Toshiba private washer, large silver fridge, A/C, and shaded rooftop chill terrace.","verdictWatch":"Open studio (no bedroom divider); confirm utility fees so total stays ≤€500.","sourcePhotos":["data/photos/fb_2825104684613191/1.jpg","data/photos/fb_2825104684613191/3.jpg","data/photos/fb_2825104684613191/2.jpg","data/photos/fb_2825104684613191/0.jpg"],"photos":["images/c02-0.jpg","images/c02-1.jpg","images/c02-2.jpg","images/c02-3.jpg","images/c02-4.jpg"],"distAceM":688,"mapsLink":null,"postUrl":"https://www.facebook.com/groups/532465900543759/posts/2825104684613191/","contacts":[{"contact":"0705268252 (Zalo / WhatsApp / Telegram) | Telegram group: https://t.me/+6ZPQfz93vA4yMTll","poster":"Ngân Thị Ýy","postUrl":"https://www.facebook.com/groups/532465900543759/posts/2825104684613191/","group":"House, Apartment For Rent - Danang & Hoi An Expats"}],"rawTexts":[{"id":"fb_2825104684613191","group":"House, Apartment For Rent - Danang & Hoi An Expats","poster":"Ngân Thị Ýy","url":"https://www.facebook.com/groups/532465900543759/posts/2825104684613191/","text":"APARTMENT FOR RENT – MY DA DONG\n My Da Dong, Da Nang\n 6th floor – one of the highest and airiest units in the building.\n Apartment highlights:\n* Available for immediate move-in\n* High-floor unit with an open, airy atmosphere\n* Access to a relaxing rooftop chill area\n* Comfortable living space in a convenient location\n Rental price: 12,500,000 VND/month\n Contact: 0705268252 (Zalo | WhatsApp | Telegram)\n Telegram group: https://t.me/+6ZPQfz93vA4yMTll"}]},"c03":{"cid":"c03","id":"fb_4589106021419039","grade":"B","cluster":"My An South","clusterId":"my-an-south","street":"My Da Dong (An Thuong border)","title":"Cozy Studio w/ Häfele Oven & Weekly Cleaning","unitType":"Studio","typeNote":"Compact modern studio with desk+chair, balcony & weekly cleaning","lat":16.0462,"lng":108.2432,"grabMin":3,"baseRentVnd":10500000,"promoRentVnd":null,"leaseBadge":"Monthly (Confirm 1–2m)","leaseStatus":"monthly_confirm","leaseNote":"Posted at 10.5M/month by @DanangHomes; confirm 1–2m availability.","availability":"Available now","elecRate":4200,"waterFee":200000,"wifiIncluded":true,"serviceFee":0,"washer":"ask","ac":"photo","fridge":"photo","verdictGood":"Clean modern finishes, Panasonic 2-door fridge, Häfele built-in oven, A/C, weekly cleaning, and fully transparent utility rates (~€409 all-in).","verdictWatch":"Washer not shown in photos (ask if private or shared); compact sleeping nook.","sourcePhotos":["data/photos/fb_4589106021419039/0.jpg","data/photos/fb_4589106021419039/1.jpg","data/photos/fb_4589106021419039/2.jpg","data/photos/fb_4589106021419039/3.jpg"],"photos":["images/c03-0.jpg","images/c03-1.jpg","images/c03-2.jpg","images/c03-3.jpg"],"distAceM":655,"mapsLink":null,"postUrl":"https://www.facebook.com/groups/2079750999021233/posts/4589106021419039/","contacts":[{"contact":"Zalo/WhatsApp: +84 798 588 610 | Telegram: @DanangHomes","poster":"Online status indicator Active","postUrl":"https://www.facebook.com/groups/2079750999021233/posts/4589106021419039/","group":"Housing/Apartment for rent in DaNang"}],"rawTexts":[{"id":"fb_4589106021419039","group":"Housing/Apartment for rent in DaNang","poster":"Online status indicator Active","url":"https://www.facebook.com/groups/2079750999021233/posts/4589106021419039/","text":"Cozy Studio Apartments with Balcony – My Da Dong, An Thuong, My An\n Located in the vibrant An Thuong neighborhood, with cafés, restaurants & daily conveniences nearby\n Just 5 mins walk to My Khe Beach\n 10.5 mil/month\n Fully furnished studios with comfortable & practical layouts\n Private balcony with plenty of natural light\n Weekly cleaning included\n Electricity: 4,200 VND/kWh\n Water & service fee: 200,000 VND/person/month\n A great choice for comfortable beachside living in My An\n Zalo/WhatsApp: +84 798 588 610 | Telegram: @DanangHomes\n Join our Telegram group for more listings:\n @DanangHomesRentals\n#DaNang #ApartmentForRent #ExpatsVietnam #apartmentforrent #apartmentforrentindanang #apartmentindanang #houseindanang #houseforrentdanang #dananglandlord #danangapartment #houseforrent #sontra #nguhanhson #danangaccommodation #thuenhadanang #thuecanhodanang #canhodanang #nhadanang #canhochothue #studioforrent #apartmentsdanang #beachapartmentdanang #digitalnomadvietnam #remoteWorkFriendly #mykhebeachapartment #longtermrental #expatlifevietnam #danangliving #dananghomes"}]},"c13":{"cid":"c13","id":"fb_1105646595824416","grade":"A-","cluster":"An Thuong Core","clusterId":"an-thuong","street":"An Thuong (300m to Beach)","title":"40m² Open-Plan Studio w/ Sofa & Balcony","unitType":"Studio","typeNote":"40m² open layout (post calls it 1BR, photos show open bed+sofa+desk)","lat":16.0515,"lng":108.2458,"grabMin":5,"baseRentVnd":12000000,"promoRentVnd":null,"leaseBadge":"Explicit Monthly","leaseStatus":"monthly_explicit","leaseNote":"Post explicitly states \"pay monthly, 1-month deposit\" — verified flexible.","availability":"Available now","elecRate":4500,"waterFee":150000,"wifiIncluded":null,"serviceFee":null,"washer":"photo","ac":"photo","fridge":"photo","verdictGood":"Spacious 40m² layout with leafy green balcony, sofa, work desk, front-load washer, silver 2-door fridge, microwave, and A/C. Explicit monthly pay terms.","verdictWatch":"Open studio (no bedroom wall); electricity is 4,500 VND/kWh.","sourcePhotos":["data/photos/fb_1105646595824416/0.jpg","data/photos/fb_1105646595824416/1.jpg","data/photos/fb_1105646595824416/2.jpg"],"photos":["images/c13-0.jpg","images/c13-1.jpg","images/c13-2.jpg","images/c13-3.jpg"],"distAceM":1282,"mapsLink":null,"postUrl":"https://www.facebook.com/groups/741192472269832/posts/1105646595824416/","contacts":[{"contact":"Zalo/WhatsApp: +84 935 174 193","poster":"Phan Kiều Anh","postUrl":"https://www.facebook.com/groups/741192472269832/posts/1105646595824416/","group":"House, Apartments for Rent Da Nang"}],"rawTexts":[{"id":"fb_1105646595824416","group":"House, Apartments for Rent Da Nang","poster":"Phan Kiều Anh","url":"https://www.facebook.com/groups/741192472269832/posts/1105646595824416/","text":"1BR Apartment for Rent – An Thuong, Da Nang \n 300 m to My Khe Beach\n 1 bedroom, 40 m², ready to move in\n 12,000,000 VND/month (pay monthly, 1-month deposit)\n Electricity 4,500 VND/kWh, water 150,000 VND/person/month\n Zalo/WhatsApp: +84 935 174 193 See less"}]},"c14":{"cid":"c14","id":"fb_1105529982502744","grade":"A","cluster":"An Thuong Core","clusterId":"an-thuong","street":"An Thuong 32","title":"Brand-New High-Floor Studio (Avail Dec 18)","unitType":"Studio","typeNote":"Brand-new high-floor studio w/ balcony, built-in desk & 300Mbps WiFi","lat":16.0506,"lng":108.245,"grabMin":4,"baseRentVnd":13000000,"promoRentVnd":null,"leaseBadge":"Monthly (Confirm 1–2m)","leaseStatus":"monthly_confirm","leaseNote":"Available Dec 18 — ideal timing right before Dec 27/28; confirm 1–2m.","availability":"Available 18 Dec","elecRate":null,"waterFee":null,"wifiIncluded":true,"serviceFee":0,"washer":"photo","ac":"photo","fridge":"photo","verdictGood":"100% brand-new unit with long work desk, microwave, 2-door fridge, A/C, balcony washer + drying rack, 300Mbps Wi-Fi & cleaning included (~€493 all-in Dec/Jan).","verdictWatch":"Tight to €500 if running heavy A/C; no pets; confirm electricity rate.","sourcePhotos":["data/photos/fb_1105529982502744/0.jpg","data/photos/fb_1105529982502744/2.jpg","data/photos/fb_1105529982502744/3.jpg","data/photos/fb_1105529982502744/1.jpg"],"photos":["images/c14-0.jpg","images/c14-1.jpg","images/c14-2.jpg","images/c14-3.jpg","images/c14-4.jpg"],"distAceM":1166,"mapsLink":null,"postUrl":"https://www.facebook.com/groups/741192472269832/posts/1105529982502744/","contacts":[{"contact":"+84 935 866 790 (Zalo, WhatsApp), Telegram: @sangvo6868","poster":"Võ Hồng Trinh","postUrl":"https://www.facebook.com/groups/741192472269832/posts/1105529982502744/","group":"House, Apartments for Rent Da Nang"}],"rawTexts":[{"id":"fb_1105529982502744","group":"House, Apartments for Rent Da Nang","poster":"Võ Hồng Trinh","url":"https://www.facebook.com/groups/741192472269832/posts/1105529982502744/","text":"Studio Apartment\nStreet: An Thuong 32 street, My An\n- High floor\n- New 100% apartment, Close 400 meter to sea\n- Have cleaning and good wifi 300 mbs\n- Modern style, balcony open view\nAvailable 18th Dec\nPrice: 13 mil\nNote: No pet\n +84 935 866 790 (Zalo,WhatsApp)\nTelegram: @sangvo6868"}]},"c15":{"cid":"c15","id":"fb_4589078814755093","grade":"B+","cluster":"An Thuong Core","clusterId":"an-thuong","street":"Nguyen Ba Lan, An Thuong","title":"Bright Studio w/ Pool, Gym & Rooftop Sea View","unitType":"Studio","typeNote":"Modern grey-wall studio with leather headboard, desk, balcony, pool & gym","lat":16.0528,"lng":108.246,"grabMin":5,"baseRentVnd":13000000,"promoRentVnd":null,"leaseBadge":"Monthly (Confirm 1–2m)","leaseStatus":"monthly_confirm","leaseNote":"13.0M VND/month with weekly room cleaning included; confirm 1–2m stay.","availability":"Available now","elecRate":null,"waterFee":null,"wifiIncluded":null,"serviceFee":null,"washer":"ask","ac":"photo","fridge":"ask","verdictGood":"Newly fetched FB photos reveal a sharp modern grey-wall studio with leather headboard, A/C, desk, dining table, balcony, palm pool, gym & rooftop sea view.","verdictWatch":"Tight to €500 at 13.0M base; confirm private washer, fridge & exact fees.","sourcePhotos":["danang-top-picks/images/full/c15/5.jpg","data/photos/fb_4589078814755093/3.jpg","data/photos/fb_4589078814755093/0.jpg","data/photos/fb_4589078814755093/1.jpg","data/photos/fb_4589078814755093/2.jpg"],"photos":["images/c15-0.jpg","images/c15-1.jpg","images/c15-2.jpg","images/c15-3.jpg","images/c15-4.jpg"],"distAceM":1428,"mapsLink":null,"postUrl":"https://www.facebook.com/groups/2079750999021233/posts/4589078814755093/","contacts":[{"contact":"Zalo/WhatsApp: +84 798 588 610 | Telegram: @DanangHomes","poster":"Online status indicator Active","postUrl":"https://www.facebook.com/groups/2079750999021233/posts/4589078814755093/","group":"Housing/Apartment for rent in DaNang"}],"rawTexts":[{"id":"fb_4589078814755093","group":"Housing/Apartment for rent in DaNang","poster":"Online status indicator Active","url":"https://www.facebook.com/groups/2079750999021233/posts/4589078814755093/","text":"Bright Studio with Pool, Gym & Rooftop Sea View – Nguyen Ba Lan, An Thuong\n Prime expat area with many nearby cafés, restaurants & daily conveniences\n Near My Khe Beach\n 13 mil/month\n Fully furnished studio with modern & comfortable layout\n Private balcony & plenty of natural light\n Swimming pool | \n Gym | \n Rooftop sea view\n Weekly room cleaning included\n Perfect for long-term beachside living in one of Da Nang’s most desirable expat neighborhoods\n Zalo/WhatsApp: +84 798 588 610 | Telegram: @DanangHomes\n Join our Telegram group for more listings:\n @DanangHomesRentals\n#DaNang #ApartmentForRent #ExpatsVietnam #apartmentforrent #apartmentforrentindanang #apartmentindanang #houseindanang #houseforrentdanang #dananglandlord #danangapartment #houseforrent #sontra #nguhanhson #danangaccommodation #thuenhadanang #thuecanhodanang #canhodanang #nhadanang #canhochothue #studioforrent #apartmentsdanang #beachapartmentdanang #digitalnomadvietnam #remoteWorkFriendly #mykhebeachapartment #longtermrental #expatlifevietnam #danangliving #dananghomes"}]},"c20":{"cid":"c20","id":"fb_2668012117052202","grade":"B+","cluster":"Khue My / Bui Ta Han","clusterId":"bui-ta-han","street":"Bui Ta Han (Haviland)","title":"Glass-Partition 1BR w/ Balcony Washer","unitType":"1BR","typeNote":"True 1BR (glass partition + living sofa; title says Studio)","lat":16.0299,"lng":108.2421,"grabMin":4,"baseRentVnd":9000000,"promoRentVnd":null,"leaseBadge":"Explicit Monthly","leaseStatus":"monthly_explicit","leaseNote":"Post explicitly states \"1 month deposit, 1 month payment\" — ~€358 all-in.","availability":"Available now","elecRate":null,"waterFee":null,"wifiIncluded":null,"serviceFee":null,"washer":"confirmed","ac":"photo","fridge":"ask","verdictGood":"True 1BR at 9.0M (~€358 all-in) with explicit 1m deposit / 1m payment, wooden sofa, dining table, A/C, and front-load washer on balcony.","verdictWatch":"South of ACE (quieter Khue My side); confirm fridge & whether 2 units are free Dec 27/28.","sourcePhotos":["data/photos/fb_2668012117052202/0.jpg","data/photos/fb_2668012117052202/1.jpg","data/photos/fb_2668012117052202/2.jpg","data/photos/fb_2668012117052202/3.jpg"],"photos":["images/c20-0.jpg","images/c20-1.jpg","images/c20-2.jpg","images/c20-3.jpg","images/c20-4.jpg"],"distAceM":1161,"mapsLink":null,"postUrl":"https://www.facebook.com/groups/1126537334533029/posts/2668012117052202/","contacts":[{"contact":"WhatsApp: +84 327209553 (Tuan), Telegram: @maivantuan123","poster":"Mai Văn Tuấn","postUrl":"https://www.facebook.com/groups/1126537334533029/posts/2668012117052202/","group":"Apartments, Houses, Villas Rental in Da Nang - Hoi An Expats"}],"rawTexts":[{"id":"fb_2668012117052202","group":"Apartments, Houses, Villas Rental in Da Nang - Hoi An Expats","poster":"Mai Văn Tuấn","url":"https://www.facebook.com/groups/1126537334533029/posts/2668012117052202/","text":"STUDIO APARTMENT IN KHUÊ MỸ\nLocation: Bùi Tá Hán\nFully furnished\nPrivate washing machine\n1 month deposit,1 month payment\nPrice: 9,000,000 vnđ /month\nAvalaible now\n Channel for more options:\n Telegram: https://t.me/+Es7t1pOoG4c5OWVl\nWhatsApp: +84 327209553_Tuấn\nTelegram: @maivantuan123"}]},"c05":{"cid":"c05","id":"fb_2747108322457688","mergedIds":["fb_4589115071418134","fb_1105769989145410"],"grade":"A+","cluster":"Phan Tu / Chau Thi","clusterId":"phan-tu-ctvt","street":"Phan Tu","title":"Brand-New 1BR (Multi-Unit Building)","unitType":"1BR","typeNote":"True 1BR (black glass partition, window desk+chair, sofa, balcony)","lat":16.0488,"lng":108.2448,"grabMin":3,"baseRentVnd":10500000,"promoRentVnd":null,"leaseBadge":"⚠️ 3m+ Listed (Ask 2m)","leaseStatus":"ask_3m","leaseNote":"Đặng Thành lists \"3/6/12 months\"; worth asking if 2 months is negotiable (even at 11–11.5M).","availability":"Available now","elecRate":null,"waterFee":null,"wifiIncluded":null,"serviceFee":null,"washer":"photo","ac":"photo","fridge":"photo","verdictGood":"Cleanest 1BR in the dataset at 10.5M (~€411 all-in): Hitachi front-load washer, AQUA fridge, 2x A/C, window desk, balcony, elevator, Google Maps pin, multiple units.","verdictWatch":"Main post specifies 3/6/12-month lease — must ask if 2 months is allowed.","sourcePhotos":["data/photos/fb_2747108322457688/0.jpg","data/photos/fb_4589115071418134/1.jpg","data/photos/fb_1105769989145410/2.jpg","data/photos/fb_2747108322457688/2.jpg","data/photos/fb_4589115071418134/0.jpg"],"photos":["images/c05-0.jpg","images/c05-1.jpg","images/c05-2.jpg","images/c05-3.jpg","images/c05-4.jpg"],"distAceM":965,"mapsLink":"https://maps.app.goo.gl/1bstsoEes43BvzMh7?g_st=ic","postUrl":"https://www.facebook.com/groups/366245597210651/posts/2747108322457688/","contacts":[{"contact":"+84 762 592 715 (Zalo/WhatsApp/Telegram)","poster":"Đặng Thành","postUrl":"https://www.facebook.com/groups/366245597210651/posts/2747108322457688/","group":"Apartments for rent in Da Nang"},{"contact":"+84 798 588 610 (Zalo/WhatsApp), @DanangHomes (Telegram)","poster":"Online status indicator Active","postUrl":"https://www.facebook.com/groups/2079750999021233/posts/4589115071418134/","group":"Housing/Apartment for rent in DaNang"},{"contact":"0774476762 (Zalo)","poster":"Triệu Vĩ","postUrl":"https://www.facebook.com/groups/741192472269832/posts/1105769989145410/","group":"House, Apartments for Rent Da Nang"}],"rawTexts":[{"id":"fb_2747108322457688","group":"Apartments for rent in Da Nang","poster":"Đặng Thành","url":"https://www.facebook.com/groups/366245597210651/posts/2747108322457688/","text":"BRAND-NEW 1-BEDROOM APARTMENTS FOR RENT – PHAN TU \n Group Telegram: (https://t.me/VT_apartment)\n Group Zalo: https://zalo.me/g/uqpozd817\n Prime location near the beach and city center\n https://maps.app.goo.gl/1bstsoEes43BvzMh7?g_st=ic\n 1-bedroom apartments – various room options\n Fully furnished with modern interiors\n Elevator available\n Quiet neighborhood, close to restaurants, cafes, supermarkets,...\n Available now\n RENT: 10,500,000 VND/MONTH\n Lease terms: 3 / 6 / 12 months\n Deposit: 1 month\n Payment: 1 month in advance\n Message me for photos, videos, and available room options!\n------------\nContact: +84 762 592 715\n Zalo | WhatsApp | Telegram"},{"id":"fb_4589115071418134","group":"Housing/Apartment for rent in DaNang","poster":"Online status indicator Active","url":"https://www.facebook.com/groups/2079750999021233/posts/4589115071418134/","text":"Bright 1BR Apartment with Balcony – Phan Tu, An Thuong, My An\n Prime expat area with cafés, restaurants & daily amenities nearby\n Only 5 mins walk to My Khe Beach\n 10.5 mil/month\n Fully furnished 1-bedroom with a modern & comfortable layout\n Private balcony, bright windows & plenty of natural light\n Quiet & secure neighborhood, perfect for long-term beachside living in one of Da Nang’s most desirable expat areas\n Zalo/WhatsApp: +84 798 588 610 | Telegram: @DanangHomes\n Join our Telegram group for more listings:\n @DanangHomesRentals\n#DaNang #ApartmentForRent #ExpatsVietnam #apartmentforrent #apartmentforrentindanang #apartmentindanang #houseindanang #houseforrentdanang #dananglandlord #danangapartment #houseforrent #sontra #nguhanhson #danangaccommodation #thuenhadanang #thuecanhodanang #canhodanang #nhadanang #canhochothue #studioforrent #apartmentsdanang #beachapartmentdanang #digitalnomadvietnam #remoteWorkFriendly #mykhebeachapartment #longtermrental #expatlifevietnam #danangliving #dananghomes"},{"id":"fb_1105769989145410","group":"House, Apartments for Rent Da Nang","poster":"Triệu Vĩ","url":"https://www.facebook.com/groups/741192472269832/posts/1105769989145410/","text":"Căn hộ 1PN - Phan Tứ\n- Giá: 10tr5\n 0774476762 zalo"}]},"c07":{"cid":"c07","id":"hash_c0526a3a2ba414","mergedIds":["fb_1658937192652456","fb_1831538161401602"],"grade":"A","cluster":"Phan Tu / Chau Thi","clusterId":"phan-tu-ctvt","street":"Chau Thi Vinh Te (Rooftop Pool)","title":"Brand-New 1BR w/ Rooftop Pool (R101/R201)","unitType":"1BR","typeNote":"True 1BR (sliding glass door, balcony, rooftop pool, weekly cleaning)","lat":16.0504,"lng":108.242,"grabMin":4,"baseRentVnd":12000000,"promoRentVnd":null,"leaseBadge":"⚠️ 3–6m Listed (Ask 2m)","leaseStatus":"ask_3m","leaseNote":"Two agents list 3–6m at 12–13M; lists units R101 & R201. Ask if 2 months is OK.","availability":"Available now","elecRate":null,"waterFee":null,"wifiIncluded":null,"serviceFee":null,"washer":"confirmed","ac":"photo","fridge":"ask","verdictGood":"Brand-new building with sunny rooftop pool, washer & dryer combo, SK A/C, marble kitchen/bath, weekly cleaning, and two units (R101/R201).","verdictWatch":"3–6m listed by 2 agents; confirm fridge + 12M rate.","sourcePhotos":["data/photos/hash_c0526a3a2ba414/1.jpg","data/photos/hash_c0526a3a2ba414/0.jpg","data/photos/hash_c0526a3a2ba414/2.jpg","data/photos/hash_c0526a3a2ba414/3.jpg","data/photos/fb_1831538161401602/2.jpg"],"photos":["images/c07-0.jpg","images/c07-1.jpg","images/c07-2.jpg","images/c07-3.jpg","images/c07-4.jpg"],"distAceM":1125,"mapsLink":null,"postUrl":"https://www.facebook.com/marketplace/item/1162101660006369/","contacts":[{"contact":"+84 961511553 (Zalo), +84373487902 (WhatsApp), Telegram: @wolfhomedn8","poster":"An Minh","postUrl":"https://www.facebook.com/marketplace/item/1162101660006369/","group":"Apartments, Houses, Villas Rental in Da Nang - Hoi An Expats."},{"contact":"Zalo/WhatsApp: 0973539846","poster":"Online status indicator Active","postUrl":"https://www.facebook.com/groups/1454201286459382/posts/1658937192652456/","group":"Da Nang Apartment & House Rentals"},{"contact":"Zalo/WhatsApp: 0397214190","poster":"TL Apartment","postUrl":"https://www.facebook.com/groups/1265921737963250/posts/1831538161401602/","group":"CĂN HỘ CHO THUÊ- ĐÀ NẴNG (Apartment For Rent In Da Nang)"}],"rawTexts":[{"id":"hash_c0526a3a2ba414","group":"Apartments, Houses, Villas Rental in Da Nang - Hoi An Expats.","poster":"An Minh","url":"https://www.facebook.com/marketplace/item/1162101660006369/","text":"1 Bedroom - Chau Thi Vinh Te street - My An Area\n- Available now\n- Price: 13 million\n- New 100%\n- High floor 2 (01)\n- Balcony\n- Swimming pool\n- Have washer and dryer\n- Have cleaning once a week\n- No pet\n Contact for video and more info:\n +84 961511553 (Zalo)\n+84373487902(WhatsApp)\n Telegram: @wolfhomedn8 See less\n[Listing Card] ₫13,000,000 · QUẬN NGŨ HÀNH SƠN, ĐÀ NẴNG 1 bed · 1 bath · Apartment/condo Message"},{"id":"fb_1658937192652456","group":"Da Nang Apartment & House Rentals","poster":"Online status indicator Active","url":"https://www.facebook.com/groups/1454201286459382/posts/1658937192652456/","text":"13mil on Châu Thị Vĩnh Tế street — 1BR, pool included \n Châu Thị Vĩnh Tế street, Ngu Hanh Son district\n 12-13 million VND/month (~$500/month)\n 1 bedroom apartments — R101, R201\n New building\n Free pool access\n Available now\n Contract 3-6 months\n Inbox now to grab more great-value apartments in Da Nang, or scan the Zalo QR code below to join our group — fresh listings every single day, don't miss out!\n Contact Zalo/WhatsApp: 0973539846 See less"},{"id":"fb_1831538161401602","group":"CĂN HỘ CHO THUÊ- ĐÀ NẴNG (Apartment For Rent In Da Nang)","poster":"TL Apartment","url":"https://www.facebook.com/groups/1265921737963250/posts/1831538161401602/","text":"New Building – Chau Thi Vinh Te, Ngu Hanh Son\n 12,000,000–13,000,000 VND/month\n Brand-new building\n Available now – ready to move in\n Flexible 3–6 month contract\n Contact via Zalo/WhatsApp: 0397214190\n#dealngon #chotnhanh #canhodanang #canhocaocap #danang See less"}]},"c11":{"cid":"c11","id":"fb_2747101379125049","grade":"B+","cluster":"An Thuong Core","clusterId":"an-thuong","street":"An Thuong 10","title":"Spacious 1BR w/ Elevator & Balcony","unitType":"1BR","typeNote":"True 1BR (wood+glass partition, sofa, dining table, balcony, elevator)","lat":16.0526,"lng":108.2456,"grabMin":5,"baseRentVnd":9000000,"promoRentVnd":null,"leaseBadge":"⚠️ 3m+ Listed (Ask 2m)","leaseStatus":"ask_3m","leaseNote":"Post explicitly states \"Lease Terms: 3 / 6 / 12 months\" — ask if 2m negotiable.","availability":"Available now","elecRate":null,"waterFee":null,"wifiIncluded":null,"serviceFee":null,"washer":"ask","ac":"photo","fridge":"photo","verdictGood":"Spacious 1BR at 9.0M (~€358 all-in) with wood+glass sliding door, sofa, dining table, 2-door silver fridge, microwave, A/C, elevator, and Maps link.","verdictWatch":"Explicit 3-month minimum lease + no washer shown in photos.","sourcePhotos":["data/photos/fb_2747101379125049/0.jpg","data/photos/fb_2747101379125049/1.jpg","data/photos/fb_2747101379125049/2.jpg","data/photos/fb_2747101379125049/3.jpg"],"photos":["images/c11-0.jpg","images/c11-1.jpg","images/c11-2.jpg","images/c11-3.jpg","images/c11-4.jpg"],"distAceM":1397,"mapsLink":"https://maps.app.goo.gl/VHvMi4sZLy7LzXYi6?g_st=ic","postUrl":"https://www.facebook.com/groups/366245597210651/posts/2747101379125049/","contacts":[{"contact":"+84 762 592 715 (Zalo / WhatsApp / Telegram)","poster":"Đặng Thành","postUrl":"https://www.facebook.com/groups/366245597210651/posts/2747101379125049/","group":"Apartments for rent in Da Nang"}],"rawTexts":[{"id":"fb_2747101379125049","group":"Apartments for rent in Da Nang","poster":"Đặng Thành","url":"https://www.facebook.com/groups/366245597210651/posts/2747101379125049/","text":"1-BEDROOM APARTMENT FOR RENT – AN THUONG 10\n Group Telegram: (https://t.me/VT_apartment)\n Group Zalo: https://zalo.me/g/uqpozd817\n Prime location in the city center, close to the beach\n https://maps.app.goo.gl/VHvMi4sZLy7LzXYi6?g_st=ic\n Fully furnished and ready to move in\n Elevator available\n Rental Price: 9,000,000 VND/month\n Lease Terms: 3 / 6 / 12 months\n Deposit: 1 month | Payment: 1 month\n Message me for more details or to arrange a viewing!\n------------\nContact: +84 762 592 715\n Zalo | WhatsApp | Telegram"}]}};
+const PAIRS = [{"id":"pair-1","group":"monthly","rank":"Pair #1 · Best Overall Monthly","tag":"Monthly Ready","p1":"c06","p2":"c08","summary":"Spotless modern Haviland 1BR (Chau Thi Vinh Te) + brand-new Tran Khanh Du Studio. Both monthly-friendly, all 3 appliances (washer, A/C, fridge) photo-verified in both, ~3 min walk apart, and ~€823/mo combined."},{"id":"pair-2","group":"monthly","rank":"Pair #2 · Closest to ACE & Best Design","tag":"Monthly Ready","p1":"c01","p2":"c02","summary":"K15 My Da Dong 12 Indoor-Pool 1BR + My Da Dong 6th-Flr Large L-Sofa Studio. Just ~2 min walk apart, 3 min Grab to ACE, and all 3 appliances verified in both. Confirm exact kWh/service fees on c01 to keep ≤€500."},{"id":"pair-3","group":"monthly","rank":"Pair #3 · An Thuong Verified Monthly + Dec 18 Avail","tag":"Monthly Ready","p1":"c13","p2":"c14","summary":"An Thuong 40m² Open Studio (explicit monthly pay) + An Thuong 32 Brand-New Studio (available Dec 18 — ideal for Dec 27/28). ~2 min walk apart, all 3 appliances verified in both."},{"id":"pair-4","group":"monthly","rank":"Pair #4 · Closest to ACE + Lower Budget","tag":"Monthly Ready","p1":"c01","p2":"c03","summary":"K15 My Da Dong 12 Pool 1BR + My Da Dong Cozy Studio (transparent fees + weekly cleaning). Only ~1–2 min walk apart and 3 min Grab to ACE. Ask agent to confirm washer in c03."},{"id":"pair-5","group":"monthly","rank":"Pair #5 · An Thuong 2-Month Promo Combo","tag":"Monthly Ready","p1":"c13","p2":"c15","summary":"An Thuong 40m² Open Studio + Boutique Pool & Gym Studio (10.5M 1st mo / 13M 2nd mo = 11.75M 2-mo avg). ~2 min walk apart; confirm 2-month promo eligibility & washer/fridge in c15."},{"id":"pair-6","group":"monthly","rank":"Pair #6 · My An South All-Under-€485 Studios","tag":"Monthly Ready","p1":"c02","p2":"c03","summary":"My Da Dong 6th-Flr Large Studio + My Da Dong Cozy Studio. ~1 min walk apart, 3 min Grab to ACE, comfortable headroom below €500 on both."},{"id":"pair-7","group":"monthly","rank":"Pair #7 · Same-Building Value 1BRs (South of ACE)","tag":"Monthly Ready","p1":"c20","p2":"c20","sameBuilding":true,"summary":"Haviland Glass-Partition 1BR on Bui Ta Han (explicit 1m deposit / 1m payment, ~€358/mo each). Ask agent if 2 units in this Haviland building are free for Dec 27 & Dec 28 + confirm fridge."},{"id":"pair-8","group":"ask3m","rank":"Wildcard A · Best 1BR + 1BR (Ask c05 for 2m)","tag":"⚠️ Ask 2m Exception","p1":"c05","p2":"c06","summary":"Phan Tu Brand-New 1BR (listed 3m+) + Chau Thi Vinh Te Front 1BR (monthly OK). ~4 min walk apart, all 3 appliances verified in both, ~€840/mo combined — worth asking c05 if they will do 2 months!"},{"id":"pair-9","group":"ask3m","rank":"Wildcard B · Same-Building Multi-Unit 1BRs (Ask c05 for 2m)","tag":"⚠️ Ask 2m Exception","p1":"c05","p2":"c05","sameBuilding":true,"summary":"Phan Tu Brand-New 1BR post states \"various room options\" (Hitachi washer, AQUA fridge, 2x A/C, desk, Maps pin). 0 min walk if they agree to 2-month stays for Dec 27 & Dec 28."},{"id":"pair-10","group":"ask3m","rank":"Wildcard C · Same-Building Pool 1BRs R101 + R201 (Ask c07 for 2m)","tag":"⚠️ Ask 2m Exception","p1":"c07","p2":"c07","sameBuilding":true,"summary":"Chau Thi Vinh Te Rooftop Pool 1BR explicitly lists units R101 & R201 with washer+dryer and weekly cleaning. 0 min walk if they allow 2 months at 12M/mo + confirm fridge."},{"id":"pair-11","group":"ask3m","rank":"Wildcard D · An Thuong Budget 1BR + Monthly Studio (Ask c11 for 2m)","tag":"⚠️ Ask 2m Exception","p1":"c11","p2":"c13","summary":"An Thuong 10 Spacious 1BR (9.0M, listed 3m+) + An Thuong 40m² Open Studio (12.0M, explicit monthly). ~2 min walk apart; ask c11 about 2-month term & washer."}];
+
+let state = {
+  group: 'monthly',
+  kwh: 200,
+  fx: 28200,
+  require1br: false,
+  requireAllWasher: false,
+  activePairId: 'pair-1',
+  photoIdx: {},
+  lbCid: null,
+  lbIdx: 0
+};
+
+function haversineM(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const toRad = d => d * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLng/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function calcCosts(c) {
+  const elecRate = c.elecRate || 4000;
+  const elecEst = elecRate * state.kwh;
+  const waterEst = c.waterFee !== null ? c.waterFee : 100000;
+  let svcEst = 0;
+  if (c.serviceFee !== null) svcEst = c.serviceFee;
+  else if (c.wifiIncluded === true) svcEst = 0;
+  else svcEst = 200000;
+  const totalVnd = c.baseRentVnd + elecEst + waterEst + svcEst;
+  return { elecRate, elecEst, waterEst, svcEst, totalVnd, totalEur: totalVnd / state.fx, baseEur: c.baseRentVnd / state.fx };
+}
+
+function fmtM(vnd) { return (vnd / 1000000).toFixed(2).replace(/\.00$/, '') + 'M'; }
+function fmtVnd(vnd) { return Math.round(vnd).toLocaleString('en-US') + '₫'; }
+function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(window._toastT);
+  window._toastT = setTimeout(() => { t.style.display = 'none'; }, 2400);
+}
+
+// OpenStreetMap (no API key required)
+const map = L.map('map').setView([16.0472, 108.2440], 15);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors',
+  maxZoom: 19
+}).addTo(map);
+
+L.circle([ACE.lat, ACE.lng], {
+  radius: 1600, color: '#d97706', weight: 1.5, dashArray: '6 5',
+  fillColor: '#f59e0b', fillOpacity: 0.05
+}).addTo(map);
+
+const aceIcon = L.divIcon({
+  className: '',
+  html: '<div style="background:#d97706;color:#fff;font-weight:800;font-size:11px;padding:4px 9px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);white-space:nowrap;">★ ACE Coworking</div>',
+  iconSize: [118, 26], iconAnchor: [59, 13]
+});
+L.marker([ACE.lat, ACE.lng], { icon: aceIcon, zIndexOffset: 1000 }).addTo(map)
+  .bindPopup('<strong>ACE Coworking</strong><br/>12 Tran Van Du, My An');
+
+let mapLayerGroup = L.layerGroup().addTo(map);
+
+function renderMap() {
+  mapLayerGroup.clearLayers();
+  const pair = PAIRS.find(p => p.id === state.activePairId) || PAIRS[0];
+  const a = CHOICES[pair.p1];
+  const b = CHOICES[pair.p2];
+  document.getElementById('mapTitle').textContent = 'Active Pair on Map: ' + pair.rank;
+
+  for (const c of Object.values(CHOICES)) {
+    const isP1 = c.cid === pair.p1;
+    const isP2 = c.cid === pair.p2;
+    const bg = isP1 ? '#15803d' : isP2 ? '#6d28d9' : '#94a3b8';
+    const label = (isP1 && isP2) ? '1+2' : isP1 ? 'P1' : isP2 ? 'P2' : c.cid.replace('c','');
+    const size = (isP1 || isP2) ? 28 : 20;
+    const icon = L.divIcon({
+      className: '',
+      html: `<div style="background:${bg};color:#fff;font-weight:800;font-size:${(isP1||isP2)?'10.5px':'9.5px'};width:${size}px;height:${size}px;border-radius:50%;border:2px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.35);">${label}</div>`,
+      iconSize: [size, size], iconAnchor: [size/2, size/2]
+    });
+    L.marker([c.lat, c.lng], { icon, zIndexOffset: (isP1||isP2)?600:100 })
+      .bindPopup(`<strong>${esc(c.street)}</strong><br/>${c.unitType} · ${fmtM(c.baseRentVnd)} · ${c.grabMin}m Grab`)
+      .addTo(mapLayerGroup);
+  }
+
+  if (a.cid !== b.cid) {
+    const dM = Math.round(haversineM(a.lat, a.lng, b.lat, b.lng));
+    const walkMin = Math.max(1, Math.round(dM / 78));
+    L.polyline([[a.lat, a.lng], [b.lat, b.lng]], {
+      color: '#0f766e', weight: 3.5, dashArray: '7 6'
+    }).bindTooltip(`~${walkMin}m walk (${dM}m)`, { permanent: true, direction: 'top', offset: [0, -14], className: 'walk-tip' })
+      .addTo(mapLayerGroup);
+  }
+
+  const pts = [[ACE.lat, ACE.lng], [a.lat, a.lng]];
+  if (a.cid !== b.cid) pts.push([b.lat, b.lng]);
+  map.fitBounds(L.latLngBounds(pts).pad(0.28), { maxZoom: 15 });
+}
+
+function wafBadge(status, label) {
+  if (status === 'confirmed') return `<div class="waf-item waf-ok">✓ ${label} (Text)</div>`;
+  if (status === 'photo') return `<div class="waf-item waf-ok">✓ ${label} (Photo)</div>`;
+  return `<div class="waf-item waf-ask">? ${label} (Ask)</div>`;
+}
+
+function renderUnitCol(c, slotKey, slotLabel, slotCls, pairId, unitSuffix) {
+  const key = pairId + '_' + slotKey;
+  const idx = state.photoIdx[key] || 0;
+  const costs = calcCosts(c);
+  const eurRounded = Math.round(costs.totalEur);
+  const budCls = costs.totalEur <= 475 ? 'good' : costs.totalEur <= 500.5 ? 'warn' : 'bad';
+  const leaseCls = c.leaseStatus === 'ask_3m' ? 'bad' : (c.leaseStatus === 'monthly_explicit' || c.leaseStatus === 'monthly_ok') ? 'good' : 'info';
+
+  const slides = c.photos.map((p, i) => `<div class="hero-slide"><img src="${esc(p)}" alt="${esc(c.title)} photo ${i+1}" onclick="openLb('${c.cid}', ${i})" loading="lazy" /></div>`).join('');
+  const thumbs = c.photos.map((p, i) => `<img src="${esc(p)}" id="thumb-${key}-${i}" class="${i===idx?'active':''}" onclick="setPhoto('${key}',${i})" alt="Photo ${i+1}" />`).join('');
+  const contactHtml = c.contacts.map(ct => `<div><strong>${esc(ct.poster)}:</strong> ${esc(ct.contact)} · <a href="${esc(ct.postUrl)}" target="_blank" rel="noopener">FB Post ↗</a></div>`).join('');
+  const rawHtml = c.rawTexts.map(rt => `<div style="margin-bottom:8px;"><strong>${esc(rt.poster)} (${esc(rt.group)})</strong> — <a href="${esc(rt.url)}" target="_blank" rel="noopener">Link</a><pre>${esc(rt.text)}</pre></div>`).join('');
+
+  return `
+    <div class="unit-col">
+      <div class="unit-slot-bar">
+        <span class="${slotCls}">${slotLabel}${unitSuffix ? ' · ' + unitSuffix : ''}</span>
+        <span style="color:var(--muted);font-weight:600;text-transform:none;">~${c.grabMin}m Grab to ACE (${c.distAceM}m)</span>
+      </div>
+
+      <div class="hero-photo">
+        <div class="hero-track" id="track-${key}" onscroll="onTrackScroll('${key}', ${c.photos.length})">${slides}</div>
+        <button class="hero-nav hero-prev" onclick="stepPhoto('${key}', -1, ${c.photos.length})" aria-label="Previous photo">‹</button>
+        <button class="hero-nav hero-next" onclick="stepPhoto('${key}', 1, ${c.photos.length})" aria-label="Next photo">›</button>
+        <div class="gal-badge-tl">
+          <span class="tag-solid tag-grade">${esc(c.grade)}</span>
+          <span class="tag-solid ${c.unitType==='1BR'?'tag-1br':'tag-studio'}">${c.unitType}</span>
+        </div>
+        <div class="gal-badge-tr">
+          <span class="tag-solid" id="counter-${key}">${idx + 1} / ${c.photos.length}</span>
+        </div>
+      </div>
+      <div class="thumb-strip">${thumbs}</div>
+
+      <div>
+        <div class="unit-title">${esc(c.street)} — ${esc(c.title)}</div>
+        <div class="unit-sub">${esc(c.typeNote)}</div>
+      </div>
+
+      <div class="pills">
+        <span class="pill ${budCls}">€${eurRounded}/mo all-in</span>
+        <span class="pill ${leaseCls}">${esc(c.leaseBadge)}</span>
+        <span class="pill info">${esc(c.availability)}</span>
+        ${c.mapsLink ? `<a class="pill info" href="${esc(c.mapsLink)}" target="_blank" rel="noopener">📍 Maps Pin</a>` : ''}
+      </div>
+
+      <div class="verdict-box">
+        <div><strong>Why it's good:</strong> ${esc(c.verdictGood)}</div>
+        <div class="verdict-watch"><strong>Watch-out:</strong> ${esc(c.verdictWatch)}</div>
+      </div>
+
+      <div class="waf-strip">
+        ${wafBadge(c.washer, 'Washer')}
+        ${wafBadge(c.ac, 'A/C')}
+        ${wafBadge(c.fridge, 'Fridge')}
+      </div>
+
+      <div class="cost-box">
+        <div class="cost-head">
+          <span style="font-weight:700;">All-In (${state.kwh} kWh)</span>
+          <span class="cost-total" style="color:${costs.totalEur<=500.5 ? 'var(--green)' : 'var(--red)'};">€${eurRounded}/mo <span style="font-size:0.76rem;font-weight:500;color:var(--muted);">(${fmtM(costs.totalVnd)})</span></span>
+        </div>
+        <div class="cost-lines">
+          <span>Base Rent${c.promoRentVnd ? ' (2-mo avg 10.5M+13M)' : ''}</span><span>${fmtVnd(c.baseRentVnd)}</span>
+          <span>Elec (${state.kwh}kWh @ ${c.elecRate ? c.elecRate.toLocaleString() : '4,000 est'})</span><span>${fmtVnd(costs.elecEst)}</span>
+          <span>Water + Wi-Fi/Svc</span><span>${fmtVnd(costs.waterEst + costs.svcEst)}</span>
+        </div>
+      </div>
+
+      <div class="contacts">${contactHtml}</div>
+
+      <div class="actions">
+        <button class="btn-sm" onclick="copyInquiry('${c.cid}', '${slotKey === 'p1' ? 'Dec 27' : 'Dec 28'}')">Copy ${slotKey === 'p1' ? 'Dec 27' : 'Dec 28'} Inquiry</button>
+        <a class="btn-sm" style="background:var(--surface-2);border:1px solid var(--border);border-radius:7px;" href="${esc(c.postUrl)}" target="_blank" rel="noopener">Open FB Post ↗</a>
+      </div>
+
+      <details>
+        <summary>Original FB post text (${c.rawTexts.length})</summary>
+        ${rawHtml}
+      </details>
+    </div>
+  `;
+}
+
+function getFilteredPairs() {
+  return PAIRS.filter(p => {
+    if (state.group !== 'all' && p.group !== state.group) return false;
+    const a = CHOICES[p.p1], b = CHOICES[p.p2];
+    if (state.require1br && a.unitType !== '1BR' && b.unitType !== '1BR') return false;
+    if (state.requireAllWasher && (a.washer === 'ask' || b.washer === 'ask')) return false;
+    return true;
+  });
+}
+
+function renderPairs() {
+  const list = getFilteredPairs();
+  const stack = document.getElementById('pairsStack');
+  if (!list.length) {
+    stack.innerHTML = '<div style="padding:30px;text-align:center;color:var(--muted);background:var(--surface);border-radius:14px;border:1px solid var(--border);">No pairs match these filters. Try unchecking a filter or switching Pair Group.</div>';
+    return;
+  }
+  stack.innerHTML = list.map(pair => {
+    const a = CHOICES[pair.p1], b = CHOICES[pair.p2];
+    const cA = calcCosts(a), cB = calcCosts(b);
+    const dM = pair.sameBuilding ? 0 : Math.round(haversineM(a.lat, a.lng, b.lat, b.lng));
+    const walkMin = pair.sameBuilding ? 0 : Math.max(1, Math.round(dM / 78));
+    const walkTxt = pair.sameBuilding ? '0 min walk (Same Building)' : `~${walkMin} min walk (${dM}m)`;
+    const combEur = Math.round(cA.totalEur + cB.totalEur);
+    const maxEur = Math.round(Math.max(cA.totalEur, cB.totalEur));
+    const tagCls = pair.group === 'monthly' ? 'good' : 'warn';
+    const budCls = maxEur <= 500 ? 'good' : 'warn';
+    const isActive = state.activePairId === pair.id;
+
+    return `
+      <section class="pair-card ${isActive ? 'active-pair' : ''}" id="pair-${pair.id}">
+        <div class="pair-header">
+          <div class="pair-title-wrap">
+            <div class="pair-rank">${esc(pair.rank)}</div>
+            <div class="pair-summary">${esc(pair.summary)}</div>
+          </div>
+          <div class="pair-badges">
+            <span class="pill ${tagCls}">${esc(pair.tag)}</span>
+            <span class="pill info">${walkTxt}</span>
+            <span class="pill ${budCls}">Combined: €${combEur}/mo (Max €${maxEur}/place)</span>
+            <button class="btn-sm ${isActive ? 'active' : ''}" onclick="focusPair('${pair.id}')">${isActive ? '✓ Shown on Map' : 'Show on Map'}</button>
+          </div>
+        </div>
+        <div class="pair-body">
+          ${renderUnitCol(a, 'p1', 'Place 1 · Move-in Dec 27', 'slot-dec27', pair.id, pair.sameBuilding ? 'Unit 1' : '')}
+          ${renderUnitCol(b, 'p2', 'Place 2 · Move-in Dec 28', 'slot-dec28', pair.id, pair.sameBuilding ? 'Unit 2' : '')}
+        </div>
+      </section>
+    `;
+  }).join('');
+}
+
+function setPhoto(key, idx) {
+  state.photoIdx[key] = idx;
+  const track = document.getElementById('track-' + key);
+  if (track) track.scrollTo({ left: idx * track.clientWidth, behavior: 'smooth' });
+  syncPhotoUi(key, idx);
+}
+function stepPhoto(key, delta, total) {
+  const cur = state.photoIdx[key] || 0;
+  setPhoto(key, (cur + delta + total) % total);
+}
+function onTrackScroll(key, total) {
+  const track = document.getElementById('track-' + key);
+  if (!track || !track.clientWidth) return;
+  const idx = Math.max(0, Math.min(total - 1, Math.round(track.scrollLeft / track.clientWidth)));
+  if (state.photoIdx[key] !== idx) {
+    state.photoIdx[key] = idx;
+    syncPhotoUi(key, idx, total);
+  }
+}
+function syncPhotoUi(key, idx, total) {
+  const counter = document.getElementById('counter-' + key);
+  if (counter) {
+    const t = total || Number(counter.textContent.split('/')[1]) || 1;
+    counter.textContent = (idx + 1) + ' / ' + t;
+  }
+  let i = 0;
+  while (true) {
+    const el = document.getElementById('thumb-' + key + '-' + i);
+    if (!el) break;
+    el.classList.toggle('active', i === idx);
+    i++;
+  }
+}
+function focusPair(pairId) {
+  state.activePairId = pairId;
+  renderMap();
+  renderPairs();
+  document.querySelector('.map-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function copyInquiry(cid, moveInDate) {
+  const c = CHOICES[cid];
+  const msg = `Hi! I saw your listing on ${c.street} (${fmtM(c.baseRentVnd)} VND/mo). I am looking for a 1 to 2 month monthly rental starting ${moveInDate}. Could you confirm: (1) Is this unit (or a similar 1BR/studio in the building) available on ${moveInDate} for a 1–2 month stay? (2) Does it have a private washing machine, A/C, and fridge? (3) Exact electricity (VND/kWh), water, Wi-Fi, and service fees? (4) Exact Google Maps pin? Thank you!`;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(msg).then(() => showToast(`Copied ${moveInDate} inquiry for ${c.street}`));
+  }
+}
+
+function openLb(cid, idx) { state.lbCid = cid; state.lbIdx = idx; updateLb(); document.getElementById('lightbox').classList.add('open'); }
+function closeLb() { document.getElementById('lightbox').classList.remove('open'); }
+function lbNav(delta) {
+  const c = CHOICES[state.lbCid];
+  if (!c) return;
+  state.lbIdx = (state.lbIdx + delta + c.photos.length) % c.photos.length;
+  updateLb();
+}
+function updateLb() {
+  const c = CHOICES[state.lbCid];
+  document.getElementById('lbImg').src = c.photos[state.lbIdx];
+  document.getElementById('lbCaption').textContent = `${c.street} — ${c.title} (${state.lbIdx + 1}/${c.photos.length})`;
+}
+document.getElementById('lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox') closeLb(); });
+let lbTouchStartX = 0;
+document.getElementById('lightbox').addEventListener('touchstart', e => { lbTouchStartX = e.changedTouches[0].clientX; }, { passive: true });
+document.getElementById('lightbox').addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - lbTouchStartX;
+  if (Math.abs(dx) > 40) lbNav(dx < 0 ? 1 : -1);
+}, { passive: true });
+let lbWheelLock = 0;
+document.getElementById('lightbox').addEventListener('wheel', e => {
+  if (Math.abs(e.deltaX) > 25 && Date.now() - lbWheelLock > 350) {
+    lbWheelLock = Date.now();
+    lbNav(e.deltaX > 0 ? 1 : -1);
+  }
+}, { passive: true });
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('lightbox').classList.contains('open')) return;
+  if (e.key === 'Escape') closeLb();
+  if (e.key === 'ArrowLeft') lbNav(-1);
+  if (e.key === 'ArrowRight') lbNav(1);
+});
+
+document.querySelectorAll('.grp-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.grp-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.group = btn.dataset.grp;
+    const visible = getFilteredPairs();
+    if (visible.length && !visible.some(p => p.id === state.activePairId)) {
+      state.activePairId = visible[0].id;
+    }
+    renderMap();
+    renderPairs();
+  });
+});
+document.querySelectorAll('.kwh-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.kwh-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.kwh = Number(btn.dataset.kwh);
+    renderPairs();
+  });
+});
+document.getElementById('fxInput').addEventListener('input', e => {
+  const v = Number(e.target.value);
+  if (v >= 15000 && v <= 40000) { state.fx = v; renderPairs(); }
+});
+document.getElementById('filter1brPair').addEventListener('change', e => { state.require1br = e.target.checked; renderPairs(); });
+document.getElementById('filterAllWasher').addEventListener('change', e => { state.requireAllWasher = e.target.checked; renderPairs(); });
+
+renderMap();
+renderPairs();
+</script>
+</body>
+</html>
