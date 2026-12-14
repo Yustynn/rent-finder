@@ -6,7 +6,7 @@ export default defineConfig({
     name: 'rent-finder',
     compatibilityDate: '2026-12-06',
     entrypoint: './worker/index.js',
-    domains: ['rent.cassandra.fyi'],
+    domains: ['rent.yustynn.xyz'],
     env: {
       ASSETS: bindings.assets()
     },

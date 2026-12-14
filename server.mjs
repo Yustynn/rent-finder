@@ -25,7 +25,7 @@ let fxCache = {
   base: 'USD',
   updated_at: null,
   source: 'fallback',
-  rates: { USD: 1, THB: 34.0, VND: 25400, IDR: 16200, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 }
+  rates: { USD: 1, THB: 34.0, VND: 25400, IDR: 16200, JPY: 152, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 }
 };
 
 let extractInFlight = false;
@@ -47,6 +47,7 @@ async function getFxRates() {
             THB: json.rates.THB,
             VND: json.rates.VND,
             IDR: json.rates.IDR || 16200,
+            JPY: json.rates.JPY || 152,
             SGD: json.rates.SGD || 1.34,
             EUR: json.rates.EUR || 0.92,
             GBP: json.rates.GBP || 0.78,

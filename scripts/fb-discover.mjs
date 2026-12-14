@@ -25,6 +25,12 @@ const CITY_QUERIES = {
     'canggu ubud monthly villa room rent',
     'bali housing accommodation rental',
     'sewa villa kamar bulanan bali canggu'
+  ],
+  'osaka': [
+    'osaka apartment rent housing',
+    'osaka short term monthly apartment room rent',
+    'osaka housing accommodation sharehouse expat',
+    '大阪 賃貸 シェアハウス マンスリー'
   ]
 };
 

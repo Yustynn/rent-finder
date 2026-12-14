@@ -100,7 +100,7 @@ function loginPage(errorMsg = '', nextPath = '/') {
       <div class="logo">RF</div>
       <div>
         <h1>Rent Finder</h1>
-        <p>rent.cassandra.fyi · Chiang Mai · Da Nang · Bali</p>
+        <p>rent.yustynn.xyz · Chiang Mai · Da Nang · Bali · Osaka</p>
       </div>
     </div>
     <input type="password" name="password" placeholder="Enter password" autocomplete="current-password" autofocus required />

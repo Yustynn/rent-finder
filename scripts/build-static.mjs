@@ -84,7 +84,7 @@ async function main() {
     base: 'USD',
     updated_at: new Date().toISOString(),
     source: 'fallback',
-    rates: { USD: 1, THB: 34.0, VND: 25400, IDR: 16200, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 }
+    rates: { USD: 1, THB: 34.0, VND: 25400, IDR: 16200, JPY: 152, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 }
   };
   try {
     const r = await fetch('https://open.er-api.com/v6/latest/USD', { signal: AbortSignal.timeout(5000) });
@@ -95,7 +95,7 @@ async function main() {
           base: 'USD',
           updated_at: new Date().toISOString(),
           source: 'open.er-api.com',
-          rates: { USD: 1, THB: j.rates.THB, VND: j.rates.VND, IDR: j.rates.IDR || 16200, SGD: j.rates.SGD, EUR: j.rates.EUR, GBP: j.rates.GBP, AUD: j.rates.AUD }
+          rates: { USD: 1, THB: j.rates.THB, VND: j.rates.VND, IDR: j.rates.IDR || 16200, JPY: j.rates.JPY || 152, SGD: j.rates.SGD, EUR: j.rates.EUR, GBP: j.rates.GBP, AUD: j.rates.AUD }
         };
       }
     }
@@ -139,7 +139,7 @@ async function main() {
   await fs.writeFile(path.join(cfWorkerDir, 'worker.config.json'), JSON.stringify({
     name: 'rent-finder',
     compatibilityDate: '2026-12-06',
-    domains: ['rent.cassandra.fyi'],
+    domains: ['rent.yustynn.xyz'],
     env: {
       ASSETS: { type: 'assets' }
     },

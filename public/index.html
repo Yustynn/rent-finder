@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rent Finder — Chiang Mai · Da Nang · Bali</title>
+  <title>Rent Finder — Chiang Mai · Da Nang · Bali · Osaka</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -314,6 +314,7 @@
             <option value="chiang-mai">Chiang Mai, TH</option>
             <option value="da-nang">Da Nang, VN</option>
             <option value="bali">Bali, ID</option>
+            <option value="osaka">Osaka, JP</option>
           </select>
           <button onclick="openDossierModal()" class="text-xs px-2.5 py-1 rounded-md bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-semibold cursor-pointer shadow-sm transition">
             ✦ City Brief
@@ -339,6 +340,7 @@
             <option value="THB">THB (฿)</option>
             <option value="VND">VND (₫)</option>
             <option value="IDR">IDR (Rp)</option>
+            <option value="JPY">JPY (¥)</option>
             <option value="SGD">SGD (S$)</option>
             <option value="GBP">GBP (£)</option>
             <option value="AUD">AUD (A$)</option>
@@ -459,6 +461,11 @@
             <button onclick="toggleOwnerFilter('all')" data-owner="all" class="owner-btn py-1 rounded border border-slate-700 cursor-pointer">All</button>
             <button onclick="toggleOwnerFilter('owner')" data-owner="owner" class="owner-btn py-1 rounded border border-slate-700 cursor-pointer">Owner</button>
             <button onclick="toggleOwnerFilter('agent')" data-owner="agent" class="owner-btn py-1 rounded border border-slate-700 cursor-pointer">Agent</button>
+          </div>
+          <div class="grid grid-cols-3 gap-1 pt-1">
+            <button onclick="setSharedFilter('all')" data-shared="all" class="shared-btn py-1 rounded border border-slate-700 cursor-pointer">All Units</button>
+            <button onclick="setSharedFilter('private')" data-shared="private" class="shared-btn py-1 rounded border border-slate-700 cursor-pointer">🏠 Private</button>
+            <button onclick="setSharedFilter('shared')" data-shared="shared" class="shared-btn py-1 rounded border border-slate-700 cursor-pointer">🤝 Shared</button>
           </div>
         </div>
 
@@ -677,6 +684,7 @@ const CURRENCY_META = {
   THB: { symbol: '฿', code: 'THB' },
   VND: { symbol: '₫', code: 'VND' },
   IDR: { symbol: 'Rp', code: 'IDR' },
+  JPY: { symbol: '¥', code: 'JPY' },
   SGD: { symbol: 'S$', code: 'SGD' },
   EUR: { symbol: '€', code: 'EUR' },
   GBP: { symbol: '£', code: 'GBP' },
@@ -696,6 +704,7 @@ const AMENITY_CHIPS = [
 
 const POI_CATEGORY_META = {
   coworking: { icon: '💻', label: 'Coworking', color: '#38bdf8' },
+  transit: { icon: '🚆', label: 'Transit', color: '#fb7185' },
   beach: { icon: '🏖️', label: 'Beach', color: '#2dd4bf' },
   gym: { icon: '🏋️', label: 'Gym', color: '#f472b6' },
   market: { icon: '🛒', label: 'Markets', color: '#fbbf24' },
@@ -713,7 +722,8 @@ const BASEMAPS = {
 const ORI_SPOTS = {
   'da-nang': { lat: 16.0985, lng: 108.2680, place: 'Son Tra Spirit Glade' },
   'chiang-mai': { lat: 18.8045, lng: 98.9220, place: 'Doi Suthep Forest Shrine' },
-  'bali': { lat: -8.5010, lng: 115.2385, place: 'Sayan Banyan Glade' }
+  'bali': { lat: -8.5010, lng: 115.2385, place: 'Sayan Banyan Glade' },
+  'osaka': { lat: 34.6873, lng: 135.5262, place: 'Osaka Castle Plum Grove' }
 };
 const ORI_LS_KEY = 'rent_finder_ori_spirits_v1';
 
@@ -727,11 +737,12 @@ let APP_DATA = {
   cities: {
     'chiang-mai': { name: 'Chiang Mai, TH', center: [18.795, 98.985], zoom: 12, defaultCurrency: 'THB', defaultLandmark: '4seas' },
     'da-nang': { name: 'Da Nang, VN', center: [16.052, 108.238], zoom: 13, defaultCurrency: 'VND', defaultLandmark: 'ace-coworking' },
-    'bali': { name: 'Bali, ID', center: [-8.650, 115.175], zoom: 11, defaultCurrency: 'IDR', defaultLandmark: 'canggu' }
+    'bali': { name: 'Bali, ID', center: [-8.650, 115.175], zoom: 11, defaultCurrency: 'IDR', defaultLandmark: 'canggu' },
+    'osaka': { name: 'Osaka, JP', center: [34.682, 135.502], zoom: 13, defaultCurrency: 'JPY', defaultLandmark: 'namba' }
   },
-  landmarks: { 'chiang-mai': [], 'da-nang': [], 'bali': [] },
+  landmarks: { 'chiang-mai': [], 'da-nang': [], 'bali': [], 'osaka': [] },
   city_intel: {},
-  fx: { base: 'USD', rates: { USD: 1, THB: 34.0, VND: 25400, IDR: 16200, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 }, source: 'fallback' },
+  fx: { base: 'USD', rates: { USD: 1, THB: 34.0, VND: 25400, IDR: 16200, JPY: 152, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 }, source: 'fallback' },
   user_state: { saved: {}, hidden: {}, notes: {} }
 };
 
@@ -749,6 +760,7 @@ const state = {
   beds: new Set(),
   propTypes: new Set(),
   ownerFilters: new Set(),
+  sharedFilter: 'all',
   areas: new Set(),
   searchQuery: '',
   strictStay: true,
@@ -770,7 +782,7 @@ const state = {
   dropPinMode: false,
   customPin: null,
   layers: { rings: true, pois: false, zones: false, heatmap: false },
-  poiCats: new Set(['coworking', 'beach', 'gym', 'market', 'hospital', 'airport']),
+  poiCats: new Set(['coworking', 'transit', 'beach', 'gym', 'market', 'hospital', 'airport']),
   heatmapMode: 'listings',
   // Dossier state
   dossierTab: 'overview',
@@ -1301,19 +1313,21 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 function getRate(code) {
   const rates = APP_DATA.fx?.rates || {};
   if (rates[code]) return rates[code];
-  const fb = { USD: 1, THB: 34.0, VND: 25400, IDR: 16200, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 };
+  const fb = { USD: 1, THB: 34.0, VND: 25400, IDR: 16200, JPY: 152, SGD: 1.34, EUR: 0.92, GBP: 0.78, AUD: 1.52 };
   return fb[code] || 1;
 }
 
 function defaultCityCurrency(city) {
   if (city === 'da-nang') return 'VND';
   if (city === 'bali') return 'IDR';
+  if (city === 'osaka') return 'JPY';
   return 'THB';
 }
 
 function tierAmountAndCurrency(tier, listingCity = state.city) {
   if (!tier) return { amount: null, currency: defaultCityCurrency(listingCity) };
   if (tier.price_local != null && tier.currency) return { amount: tier.price_local, currency: tier.currency };
+  if (tier.price_jpy != null) return { amount: tier.price_jpy, currency: 'JPY' };
   if (tier.price_idr != null) return { amount: tier.price_idr, currency: 'IDR' };
   if (tier.price_vnd != null) return { amount: tier.price_vnd, currency: 'VND' };
   if (tier.price_usd != null) return { amount: tier.price_usd, currency: 'USD' };
@@ -1343,6 +1357,7 @@ function fmtMoney(amount, fromCurrency = 'THB', compact = false) {
     return `${Math.round(val / 1000)}k${suf}`;
   }
   if (compact && to === 'THB' && val >= 1000) return `฿${(val / 1000).toFixed(1).replace('.0', '')}k`;
+  if (compact && to === 'JPY' && val >= 1000) return `¥${(val / 1000).toFixed(1).replace('.0', '')}k`;
   return `${sym}${Math.round(val).toLocaleString()}`;
 }
 
@@ -1459,6 +1474,14 @@ function formatTravelStr(min, low, high, isApprox) {
   return isApprox ? `~${low}–${high}m` : `${min}m`;
 }
 
+function isSharedListing(l) {
+  const ex = l?.extracted || {};
+  if (typeof ex.is_shared === 'boolean') return ex.is_shared;
+  if (ex.property_type === 'room') return true;
+  const hay = [ex.title_en, ...(ex.key_bullets || []), l?.raw_text].filter(Boolean).join(' ');
+  return /\b(share\s*house|sharehouse|shared\s*(?:house|home|apartment|flat|room|kitchen|living|bath|bathroom)|roommate|flatmate|housemate|private\s*room\s*in\s*(?:a\s*)?(?:shared|house|apartment))\b|シェアハウス|ルームシェア|シェアルーム/i.test(hay);
+}
+
 function getPropertyBucket(pt) {
   const s = (pt || '').toLowerCase();
   if (s === 'studio') return 'studio';
@@ -1482,7 +1505,7 @@ function highlightText(str) {
 
 function parseContactLinks(l) {
   const raw = `${l.extracted?.contact || ''} ${l.raw_text || ''}`;
-  const phoneMatch = raw.match(/(?:\+?84|\+?66|\+?62|0)[\d\s.\-()]{7,14}\d/);
+  const phoneMatch = raw.match(/(?:\+?84|\+?66|\+?62|\+?81|0)[\d\s.\-()]{7,14}\d/);
   let phoneDisplay = l.extracted?.contact || (phoneMatch ? phoneMatch[0].trim() : null);
   let digits = phoneMatch ? phoneMatch[0].replace(/\D/g, '') : '';
   const city = l.city || state.city;
@@ -1490,6 +1513,7 @@ function parseContactLinks(l) {
     if (city === 'da-nang') digits = '84' + digits.slice(1);
     else if (city === 'chiang-mai') digits = '66' + digits.slice(1);
     else if (city === 'bali') digits = '62' + digits.slice(1);
+    else if (city === 'osaka') digits = '81' + digits.slice(1);
   }
   const lineMatch = raw.match(/(?:line(?:\s*id)?\s*[:@]?\s*)([a-zA-Z0-9._-]{3,})/i);
   const links = [];
@@ -1588,6 +1612,8 @@ function getFiltered(ignoreBounds = false) {
       if (state.ownerFilters.has('owner') && l.extracted?.is_agent_post !== false) return false;
       if (state.ownerFilters.has('agent') && l.extracted?.is_agent_post !== true) return false;
     }
+    if (state.sharedFilter === 'shared' && !isSharedListing(l)) return false;
+    if (state.sharedFilter === 'private' && isSharedListing(l)) return false;
 
     if (state.areas.size > 0) {
       const hay = `${l.geo?.matched_area || ''} ${l.extracted?.location?.neighborhood || ''} ${l.extracted?.location?.raw_location_phrase || ''} ${l.extracted?.location?.building_name || ''}`.toLowerCase();
@@ -1982,6 +2008,10 @@ function renderEntries(listings) {
       ? 'bg-emerald-950/85 border border-emerald-400/50 text-emerald-100'
       : 'bg-black/75 text-white';
     const areaLabel = getListingAreaLabel(l);
+    const shared = isSharedListing(l);
+    const sharedBadge = shared
+      ? '<span class="px-2 py-0.5 rounded-full bg-fuchsia-800/90 text-fuchsia-100 text-[11px] font-medium">🤝 Shared House</span>'
+      : '<span class="px-2 py-0.5 rounded-full bg-teal-800/90 text-teal-100 text-[11px] font-medium">🏠 Private</span>';
 
     if (state.density === 'compact') {
       return `
@@ -1995,6 +2025,7 @@ function renderEntries(listings) {
             <div onclick="openDetail('${l.id}')" class="min-w-0 flex-1 cursor-pointer">
               <div class="font-semibold truncate flex items-center gap-1 hover:text-blue-300">
                 ${isSaved ? '<span class="text-red-400">♥</span>' : ''}
+                <span class="px-1.5 py-0.2 rounded text-[10px] shrink-0 ${shared ? 'bg-fuchsia-950/90 text-fuchsia-200 border border-fuchsia-600/40' : 'bg-teal-950/90 text-teal-200 border border-teal-600/40'}">${shared ? 'Shared' : 'Private'}</span>
                 ${highlightText(ex.title_en || `${cityLabel} Rental`)}
               </div>
               <div class="text-slate-400 truncate">
@@ -2044,6 +2075,7 @@ function renderEntries(listings) {
 
           <div class="pointer-events-none absolute top-2 left-2 flex items-center gap-1.5 flex-wrap">
             <span class="px-2 py-0.5 rounded-full text-xs font-medium ${cardTravelCls}">${cardTravelText} to ${escapeHtml(lm.name)}</span>
+            ${sharedBadge}
             ${l.geo?.precision !== 'exact' ? '<span class="px-2 py-0.5 rounded-full bg-violet-700/90 text-white text-[11px]">Approx</span>' : ''}
             ${ex.is_agent_post === false ? '<span class="px-2 py-0.5 rounded-full bg-emerald-700/90 text-white text-[11px]">Direct Owner</span>' : ''}
             ${l.is_duplicate ? '<span class="px-2 py-0.5 rounded-full bg-amber-700/90 text-white text-[11px]">Dupe</span>' : ''}
@@ -2222,7 +2254,10 @@ function openDetail(id) {
   document.getElementById('detailCard').innerHTML = `
     <div class="sticky top-0 z-10 px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3" style="background:var(--surface); border-color:var(--border);">
       <div class="min-w-0">
-        <h2 class="text-base font-bold">${escapeHtml(ex.title_en)}</h2>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 class="text-base font-bold">${escapeHtml(ex.title_en)}</h2>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${isSharedListing(l) ? 'bg-fuchsia-950/90 text-fuchsia-200 border border-fuchsia-500/40' : 'bg-teal-950/90 text-teal-200 border border-teal-500/40'}">${isSharedListing(l) ? '🤝 Shared House / Room' : '🏠 Private (Non-Shared)'}</span>
+        </div>
         <div class="text-xs text-slate-400">${escapeHtml(ex.location?.building_name || getListingAreaLabel(l))} · Posted ${relDate(l.posted_at_iso)} (${escapeHtml(l.date_source)}) · ${escapeHtml(l.group_name)}</div>
       </div>
       <div class="flex items-center gap-2 shrink-0 flex-wrap">
@@ -2798,8 +2833,135 @@ function renderDossier() {
             </div>
           </div>
         </div>
+        ${intel.livingCosts ? `
+          <div class="rf-anim-in p-4 rounded-xl surface-2 flex flex-wrap items-center justify-between gap-3" style="--stagger:6">
+            <div class="space-y-0.5 max-w-2xl">
+              <div class="font-semibold text-sm text-white">Estimated Monthly Cost of Living (Solo)</div>
+              <div class="text-slate-300 text-xs">${escapeHtml(intel.livingCosts.summaryNote)}</div>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <div class="px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700 text-center">
+                <div class="text-[10px] text-slate-400">Budget</div>
+                <div class="font-bold text-emerald-300 tabular-nums">${fmtMoney(intel.livingCosts.tiersUsd.budget, 'USD')}/mo</div>
+              </div>
+              <div class="px-3 py-1.5 rounded-lg bg-slate-900/90 border border-cyan-500/40 text-center">
+                <div class="text-[10px] text-slate-400">Comfort</div>
+                <div class="font-bold text-cyan-300 tabular-nums">${fmtMoney(intel.livingCosts.tiersUsd.comfort, 'USD')}/mo</div>
+              </div>
+              <div class="px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700 text-center">
+                <div class="text-[10px] text-slate-400">Expat+</div>
+                <div class="font-bold text-indigo-300 tabular-nums">${fmtMoney(intel.livingCosts.tiersUsd.plus, 'USD')}/mo</div>
+              </div>
+              <button onclick="setDossierTab('costs')" class="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs cursor-pointer transition">Full Breakdown →</button>
+            </div>
+          </div>
+        ` : ''}
       </div>
     `;
+  } else if (state.dossierTab === 'costs') {
+    const lc = intel.livingCosts;
+    const maxItemUsd = Math.max(...((lc?.items || []).map((it) => it.monthlyUsd || 0)), 400);
+    const totalEstUsd = (lc?.items || []).reduce((acc, it) => acc + (it.monthlyUsd || 0), 0);
+    tabBody = lc ? `
+      <div class="space-y-5">
+        <div class="rf-anim-in p-4 rounded-xl surface-2 flex flex-wrap items-center justify-between gap-3" style="--stagger:0">
+          <div class="space-y-1 max-w-2xl">
+            <div class="font-semibold text-sm text-white">${escapeHtml(meta.name)} — Monthly Living Costs (${state.currency})</div>
+            <p class="text-slate-300 leading-relaxed">${escapeHtml(lc.summaryNote)}</p>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="px-3 py-2 rounded-xl bg-slate-900/90 border border-emerald-600/40 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">Budget</div>
+              <div class="text-base font-bold text-white mt-0.5 tabular-nums">${fmtMoney(lc.tiersUsd.budget, 'USD')}</div>
+              <div class="text-[10px] text-slate-400">per month</div>
+            </div>
+            <div class="px-3 py-2 rounded-xl bg-slate-900/90 border border-cyan-500/50 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold">Comfort</div>
+              <div class="text-base font-bold text-white mt-0.5 tabular-nums">${fmtMoney(lc.tiersUsd.comfort, 'USD')}</div>
+              <div class="text-[10px] text-slate-400">per month</div>
+            </div>
+            <div class="px-3 py-2 rounded-xl bg-slate-900/90 border border-indigo-500/40 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-indigo-300 font-semibold">Expat+</div>
+              <div class="text-base font-bold text-white mt-0.5 tabular-nums">${fmtMoney(lc.tiersUsd.plus, 'USD')}</div>
+              <div class="text-[10px] text-slate-400">per month</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-7 rf-anim-in p-4 rounded-xl surface-2 space-y-3" style="--stagger:1">
+            <div class="flex items-center justify-between">
+              <div class="font-semibold text-sm">Typical Monthly Expense Breakdown</div>
+              <span class="text-slate-400">Midpoint sum ≈ <strong class="text-slate-200">${fmtMoney(totalEstUsd, 'USD')}/mo</strong></span>
+            </div>
+            <div class="space-y-3">
+              ${lc.items.map((it, idx) => {
+                const pct = Math.max(8, Math.round((it.monthlyUsd / maxItemUsd) * 100));
+                return `
+                  <div class="space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-medium text-slate-100">${escapeHtml(it.category)}</span>
+                      <span class="font-bold tabular-nums text-cyan-300">${fmtMoney(it.monthlyUsd, 'USD')}/mo</span>
+                    </div>
+                    <div class="h-2 rounded-full bg-slate-900 overflow-hidden">
+                      <div class="rf-bar-fill h-full rounded-full bg-gradient-to-r from-cyan-500 to-indigo-400" style="width:${pct}%; --stagger:${idx}"></div>
+                    </div>
+                    <div class="text-[11px] text-slate-400">${escapeHtml(it.note)} <span class="text-slate-500">(Typical range: $${escapeHtml(String(it.rangeUsd))})</span></div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 rf-anim-in p-4 rounded-xl surface-2 space-y-3" style="--stagger:2">
+            <div class="font-semibold text-sm">Practical Setup &amp; Local Essentials</div>
+            <div class="space-y-2.5">
+              ${(lc.practical || []).map((p) => `
+                <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">${escapeHtml(p.label)}</div>
+                  <div class="text-slate-200 leading-relaxed">${escapeHtml(p.value)}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="rf-anim-in rounded-xl border overflow-hidden" style="--stagger:3; border-color:var(--border);">
+          <div class="px-4 py-2 surface-2 font-semibold">4-City Monthly Cost Comparison (${state.currency})</div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[580px]">
+              <thead class="text-slate-400 border-b border-slate-700">
+                <tr>
+                  <th class="px-3 py-2">City</th>
+                  <th class="px-3 py-2">1BR Rent Index</th>
+                  <th class="px-3 py-2">Solo Budget</th>
+                  <th class="px-3 py-2">Comfort Nomad</th>
+                  <th class="px-3 py-2">Expat+</th>
+                  <th class="px-3 py-2">Median Fiber</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800">
+                ${['osaka', 'da-nang', 'chiang-mai', 'bali'].map((slug) => {
+                  const ci = APP_DATA.city_intel[slug];
+                  if (!ci?.livingCosts) return '';
+                  const activeRow = slug === city;
+                  return `
+                    <tr class="${activeRow ? 'bg-blue-500/10' : ''}">
+                      <td class="px-3 py-2 font-semibold">${escapeHtml(APP_DATA.cities?.[slug]?.name || slug)} ${activeRow ? '●' : ''}</td>
+                      <td class="px-3 py-2 tabular-nums">${fmtMoney(ci.macroStats.costIndex1BrUsd, 'USD')}</td>
+                      <td class="px-3 py-2 tabular-nums text-emerald-300">${fmtMoney(ci.livingCosts.tiersUsd.budget, 'USD')}</td>
+                      <td class="px-3 py-2 tabular-nums text-cyan-300 font-semibold">${fmtMoney(ci.livingCosts.tiersUsd.comfort, 'USD')}</td>
+                      <td class="px-3 py-2 tabular-nums text-indigo-300">${fmtMoney(ci.livingCosts.tiersUsd.plus, 'USD')}</td>
+                      <td class="px-3 py-2 tabular-nums">${ci.macroStats.medianFiberMbps} Mbps</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    ` : `<div class="p-4 text-slate-400">Living cost details not available for this city yet.</div>`;
   } else if (state.dossierTab === 'history') {
     const eras = intel.history || [];
     const activeEra = eras[state.dossierEraIdx] || eras[eras.length - 1];
@@ -2918,9 +3080,9 @@ function renderDossier() {
           </div>
         </div>
 
-        <!-- 3-City Risk Matrix -->
+        <!-- 4-City Risk Matrix -->
         <div class="rf-anim-in rounded-xl border overflow-hidden" style="--stagger:2; border-color:var(--border);">
-          <div class="px-4 py-2 surface-2 font-semibold">3-City Quantified Comparison</div>
+          <div class="px-4 py-2 surface-2 font-semibold">4-City Quantified Comparison</div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse min-w-[600px]">
               <thead class="text-slate-400 border-b border-slate-700">
@@ -2933,7 +3095,7 @@ function renderDossier() {
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-800">
-                ${['da-nang', 'chiang-mai', 'bali'].map((slug) => {
+                ${['osaka', 'da-nang', 'chiang-mai', 'bali'].map((slug) => {
                   const ci = APP_DATA.city_intel[slug];
                   const cm = ci?.micromorts;
                   if (!cm) return '';
@@ -2969,8 +3131,9 @@ function renderDossier() {
         <div class="text-slate-400 mt-0.5">${escapeHtml(intel.subtitle)}</div>
       </div>
       <div class="flex items-center gap-2">
-        <div class="inline-flex rounded-lg surface-2 p-0.5">
+        <div class="inline-flex rounded-lg surface-2 p-0.5 flex-wrap">
           <button onclick="setDossierTab('overview')" class="px-3 py-1 rounded-md cursor-pointer transition ${state.dossierTab === 'overview' ? 'pill-active font-semibold' : 'text-slate-300'}">Stats & Climate</button>
+          <button onclick="setDossierTab('costs')" class="px-3 py-1 rounded-md cursor-pointer transition ${state.dossierTab === 'costs' ? 'pill-active font-semibold' : 'text-slate-300'}">Living Costs</button>
           <button onclick="setDossierTab('history')" class="px-3 py-1 rounded-md cursor-pointer transition ${state.dossierTab === 'history' ? 'pill-active font-semibold' : 'text-slate-300'}">Brief History</button>
           <button onclick="setDossierTab('micromorts')" class="px-3 py-1 rounded-md cursor-pointer transition ${state.dossierTab === 'micromorts' ? 'pill-active font-semibold' : 'text-slate-300'}">Micromorts & Risk</button>
         </div>
@@ -3103,6 +3266,7 @@ function persistPrefs() {
     beds: Array.from(state.beds),
     ptype: Array.from(state.propTypes),
     owner: Array.from(state.ownerFilters),
+    shared: state.sharedFilter,
     strict: state.strictStay,
     q: state.searchQuery,
     sort: state.sort,
@@ -3123,6 +3287,7 @@ function persistPrefs() {
   if (state.beds.size > 0) sp.set('beds', Array.from(state.beds).join(','));
   if (state.propTypes.size > 0) sp.set('ptype', Array.from(state.propTypes).join(','));
   if (state.ownerFilters.size > 0) sp.set('owner', Array.from(state.ownerFilters).join(','));
+  if (state.sharedFilter !== 'all') sp.set('shared', state.sharedFilter);
   if (!state.strictStay) sp.set('strict', '0');
   if (state.searchQuery.trim()) sp.set('q', state.searchQuery.trim());
   if (state.sort !== 'bike') sp.set('sort', state.sort);
@@ -3161,6 +3326,8 @@ function restorePrefs() {
   state.beds = parseList('beds', ['0', '1', '2', '3']);
   state.propTypes = parseList('ptype', ['studio', 'condo_apt', 'house_villa', 'room']);
   state.ownerFilters = parseList('owner', ['owner', 'agent']);
+  const sh = pick('shared', 'all');
+  state.sharedFilter = ['all', 'private', 'shared'].includes(sh) ? sh : 'all';
   state.strictStay = sp.has('strict') ? sp.get('strict') !== '0' : (stored.strict !== undefined ? Boolean(stored.strict) : true);
   state.searchQuery = pick('q', '');
   state.sort = pick('sort', 'bike');
@@ -3291,6 +3458,12 @@ function toggleOwnerFilter(o) {
   if (o === 'all') state.ownerFilters.clear();
   else if (state.ownerFilters.has(o)) state.ownerFilters.delete(o);
   else state.ownerFilters.add(o);
+  state.visibleCount = 30;
+  persistPrefs();
+  render();
+}
+function setSharedFilter(s) {
+  state.sharedFilter = s;
   state.visibleCount = 30;
   persistPrefs();
   render();
@@ -3437,6 +3610,7 @@ function resetFilters() {
   state.beds = new Set();
   state.propTypes = new Set();
   state.ownerFilters = new Set();
+  state.sharedFilter = 'all';
   state.areas.clear();
   state.searchQuery = '';
   state.strictStay = true;
@@ -3519,6 +3693,12 @@ function render(reRenderEntries = true) {
     btn.className = active
       ? 'owner-btn py-1 rounded border cursor-pointer font-semibold pill-active'
       : 'owner-btn py-1 rounded border border-slate-700 bg-slate-900 cursor-pointer';
+  });
+  document.querySelectorAll('.shared-btn').forEach((btn) => {
+    const active = btn.dataset.shared === state.sharedFilter;
+    btn.className = active
+      ? 'shared-btn py-1 rounded border cursor-pointer font-semibold pill-active'
+      : 'shared-btn py-1 rounded border border-slate-700 bg-slate-900 cursor-pointer';
   });
 
   document.getElementById('amenityChips').innerHTML = AMENITY_CHIPS.map((a) => {
@@ -3662,7 +3842,7 @@ async function boot() {
             base: 'USD',
             updated_at: new Date().toISOString(),
             source: 'open.er-api.com',
-            rates: { USD: 1, THB: j.rates.THB, VND: j.rates.VND, IDR: j.rates.IDR || 16200, SGD: j.rates.SGD || 1.34, EUR: j.rates.EUR || 0.92, GBP: j.rates.GBP || 0.78, AUD: j.rates.AUD || 1.52 }
+            rates: { USD: 1, THB: j.rates.THB, VND: j.rates.VND, IDR: j.rates.IDR || 16200, JPY: j.rates.JPY || 152, SGD: j.rates.SGD || 1.34, EUR: j.rates.EUR || 0.92, GBP: j.rates.GBP || 0.78, AUD: j.rates.AUD || 1.52 }
           };
           render();
         }
